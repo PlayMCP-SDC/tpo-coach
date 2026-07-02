@@ -75,9 +75,13 @@ def season_where(season: str) -> tuple[str, list[str]]:
     if season == "여름":
         for c in _WARMTH_COLS:
             add(_ne(c, "따뜻"))
-        add(_not_in("outer_category", ("코트", "패딩")))
+        # 아우터 포함 코디 전면 제외 (기존 코트·패딩 규칙을 포섭)
+        clauses.append("outer_category IS NULL")
         add(_ne("bottom_length", "맥시"))
         add(_ne("dress_length", "맥시"))
+        add(_ne("top_sleeve", "긴팔"))
+        add(_ne("dress_sleeve", "긴팔"))
+        add(_not_in("top_category", ("니트웨어", "후드티")))
     elif season == "겨울":
         for c in _WARMTH_COLS:
             add(_ne(c, "시원"))
