@@ -12,7 +12,8 @@ import sqlite3
 from pathlib import Path
 from typing import Protocol
 
-from playmcp_server.db.season import season_order_by, season_where
+from playmcp_server.db.season import season_order_by
+from playmcp_server.db.season_fit import SEASON_FIT_COLS
 from playmcp_server.models import Outfit
 
 
@@ -121,15 +122,17 @@ class SQLiteOutfitRepository:
         )
         params: list[object] = [style]
         order = "RANDOM()"
-        if season:
-            frag, sp = season_where(season)
-            if frag:
-                where += " AND " + frag
-                params.extend(sp)
+        fit_col = SEASON_FIT_COLS.get(season) if season else None
+        if fit_col:
+            # 파생된 계절 적합 컬럼(0/1/2)으로 필터, 1군(값 1) 우선.
+            where += f" AND {fit_col} >= 1"
+            order = f"({fit_col} <> 1)"
             order_expr, op = season_order_by(season)
             if order_expr:
-                order = order_expr
+                order += ", " + order_expr
                 params.extend(op)
+            else:
+                order += ", RANDOM()"
         # SQLite 는 음수 LIMIT 을 "무제한"으로 취급 → 방어적 클램프.
         params.append(max(0, n))
         rows = self._conn.execute(
