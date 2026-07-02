@@ -14,6 +14,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from playmcp_server.db.repository import get_repository
+from playmcp_server.db.season import resolve_season
 from playmcp_server.db.vocab import STYLES
 from playmcp_server.models import Outfit
 
@@ -92,16 +93,18 @@ def _recommend(
     label_styles: bool,
     season: str | None = None,
 ) -> str:
-    """styles 정규화 → 스타일별 무작위 표본 → 라운드로빈 → 마크다운.
+    """styles 정규화 → 계절 확정 → 스타일별 표본 → 라운드로빈 → 마크다운.
 
-    season 이 지정되면 계절 하드 필터를 적용한다(미지원 값은 무시). 유효 스타일이
-    하나도 없으면 안내 문자열을 돌려준다(추천 안 함). label_styles=True 면 실제
-    결과에 등장한 스타일들만 머리말에 덧붙인다.
+    season 은 resolve_season 으로 항상 확정된다(유효 명시값 > 현재 월 KST).
+    유효 스타일이 하나도 없으면 안내 문자열을 돌려준다(추천 안 함).
+    풀이 부족하면 채우지 않고 적게 반환하며 안내 한 줄을 덧붙인다.
+    label_styles=True 면 실제 결과에 등장한 스타일들만 머리말에 덧붙인다.
     """
     valid = _normalize_styles(styles)
     if not valid:
         return _no_valid_styles_msg(styles)
     k = _clamp_n(n)
+    season = resolve_season(season)
     repo = get_repository()
     pools = [
         repo.sample_outfits(style=s, n=k, season=season) for s in valid
@@ -114,6 +117,11 @@ def _recommend(
         used = list(dict.fromkeys(o.style for o in outfits))
         header = f"{title} ({' · '.join(used)})"
     body = "\n\n".join(_format_outfit(o) for o in outfits)
+    if len(outfits) < k:
+        body += (
+            f"\n\n해당 계절에 적합한 코디가 {len(outfits)}건뿐이라 "
+            f"{len(outfits)}건만 추천합니다. 다른 스타일로 다시 요청해 보세요."
+        )
     return f"{header}\n\n{body}" if header else body
 
 
@@ -138,7 +146,8 @@ def register_tools(mcp: FastMCP) -> None:
                 description=(
                     "Optional Korean season to hard-filter by. Choose ONLY from: "
                     + ", ".join(_SEASON_LIST)
-                    + ". Omit if no particular season applies."
+                    + ". If omitted, the server defaults to the current season "
+                    "in Korea (KST)."
                 ),
                 json_schema_extra={"enum": [*_SEASON_LIST, None]},
             ),
@@ -154,7 +163,8 @@ def register_tools(mcp: FastMCP) -> None:
         Args:
             style: One of the supported Korean styles (e.g. 클래식, 스트리트, 로맨틱).
             n: Number of outfits to recommend. Clamped to 1-10, default 3.
-            season: Optional Korean season, one of 봄가을·여름·겨울. Others ignored.
+            season: Optional Korean season, one of 봄가을·여름·겨울.
+                Defaults to the current season in Korea when omitted.
 
         Returns:
             Markdown listing recommended outfits (image, style, composition).
@@ -186,34 +196,36 @@ def register_tools(mcp: FastMCP) -> None:
                 json_schema_extra={"items": {"type": "string", "enum": _STYLE_LIST}},
             ),
         ],
-        n: int = _N_DEFAULT,
         season: Annotated[
-            str | None,
+            str,
             Field(
                 description=(
-                    "Season inferred from the situation, if any. Choose ONLY from: "
-                    + ", ".join(_SEASON_LIST)
-                    + ". Omit if the situation implies no particular season."
+                    "REQUIRED. Korean season inferred from the situation. "
+                    "Choose ONLY from: " + ", ".join(_SEASON_LIST) + ". "
+                    "If the situation implies no particular season, pass the "
+                    "current season in Korea."
                 ),
-                json_schema_extra={"enum": [*_SEASON_LIST, None]},
+                json_schema_extra={"enum": _SEASON_LIST},
             ),
-        ] = None,
+        ],
+        n: int = _N_DEFAULT,
     ) -> str:
         """Recommends varied outfit sets (코디) for a situation for TPO Coach(티피오
         코치).
 
         Given a free-text situation, infer the Korean styles that fit it (ordered by
         best fit) and pass them as `styles`, choosing ONLY from the supported styles.
-        If the situation implies a season, pass `season` (봄가을·여름·겨울) so
-        season-inappropriate coordinations are hard-filtered out. The tool samples
-        random outfits across the styles (round-robin). Unsupported styles are
-        ignored; if none are valid, the valid style list is returned.
+        Always infer the season from the situation and pass it as `season`
+        (봄가을·여름·겨울) — season-inappropriate coordinations are hard-filtered
+        out. If no season is implied, pass the current season in Korea. The tool
+        samples random outfits across the styles (round-robin). Unsupported styles
+        are ignored; if none are valid, the valid style list is returned.
 
         Args:
             situation: User's situation in free text (e.g. "여름 소개팅"). Echoed only.
             styles: Supported styles fitting the situation, best fit first (1개 이상).
+            season: REQUIRED Korean season (봄가을·여름·겨울) to hard-filter by.
             n: Number of outfits to recommend. Clamped to 1-10, default 3.
-            season: Optional Korean season (봄가을·여름·겨울) to hard-filter by.
 
         Returns:
             Markdown: situation/styles heading + recommended outfits across styles.

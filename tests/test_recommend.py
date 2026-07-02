@@ -84,7 +84,9 @@ def small_db(tmp_path, monkeypatch):
 
 def test_recommend_two_styles_distributes(small_db) -> None:
     # small_db: 로맨틱 a·b(2건) + 스트리트 c(1건)
-    out = _recommend(["로맨틱", "스트리트"], 3, title="", label_styles=False)
+    out = _recommend(
+        ["로맨틱", "스트리트"], 3, title="", label_styles=False, season="봄가을"
+    )
     assert out.count("![코디]") == 3  # 총 3개
     assert "https://img/c.jpg" in out  # 스트리트도 포함(단일이면 안 나옴)
 
@@ -123,7 +125,8 @@ async def test_by_situation_multi_style_distributes(small_db, client_session) ->
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "주말 소개팅", "styles": ["로맨틱", "스트리트"], "n": 3},
+            {"situation": "주말 소개팅", "styles": ["로맨틱", "스트리트"],
+             "n": 3, "season": "봄가을"},
         )
     text = res.content[0].text
     assert "주말 소개팅" in text          # 상황 echo
@@ -139,7 +142,8 @@ async def test_by_situation_heading_omits_styles_absent_from_results(
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "여행", "styles": ["로맨틱", "모던"], "n": 2},
+            {"situation": "여행", "styles": ["로맨틱", "모던"],
+             "n": 2, "season": "봄가을"},
         )
     text = res.content[0].text
     assert "로맨틱" in text          # 결과가 있는 스타일은 표기
@@ -152,7 +156,8 @@ async def test_by_situation_filters_invalid_styles(small_db, client_session) -> 
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "여행", "styles": ["로맨틱", "없는거"], "n": 3},
+            {"situation": "여행", "styles": ["로맨틱", "없는거"],
+             "n": 3, "season": "봄가을"},
         )
     text = res.content[0].text
     assert "지원하는 스타일이 없습니다" not in text  # 유효분(로맨틱)으로 진행
@@ -164,7 +169,7 @@ async def test_by_situation_all_invalid_guides(small_db, client_session) -> None
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "여행", "styles": ["xx", "yy"]},
+            {"situation": "여행", "styles": ["xx", "yy"], "season": "봄가을"},
         )
     text = res.content[0].text
     assert "지원하는 스타일이 없습니다" in text and "스트리트" in text
@@ -294,3 +299,47 @@ async def test_by_situation_accepts_season(small_db, client_session) -> None:
     text = res.content[0].text
     # 여름 필터로도 결과가 나옴(small_db 는 기장/보온 결측→통과)
     assert "![코디]" in text
+
+
+def test_recommend_resolves_missing_season(monkeypatch) -> None:
+    # season 미지정이어도 _recommend 가 항상 유효한 계절로 확정해 넘긴다
+    from playmcp_server.db.season import SEASONS
+    from playmcp_server.tools import recommend as rec
+
+    seen = {}
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None):
+            seen["season"] = season
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    rec._recommend(["모던"], 1, title="", label_styles=False, season=None)
+    assert seen["season"] in SEASONS
+
+
+def test_recommend_appends_notice_when_pool_short(monkeypatch) -> None:
+    # 풀이 요청 개수보다 적으면 채우지 않고 안내 한 줄을 붙인다
+    from playmcp_server.tools import recommend as rec
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None):
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 5, title="", label_styles=False, season="여름"
+    )
+    assert out.count("![코디]") == 1
+    assert "1건뿐" in out
+
+
+@pytest.mark.asyncio
+async def test_by_situation_schema_requires_season(client_session) -> None:
+    # 상황 도구는 season 이 필수 + enum 3종(널 없음)이어야 한다
+    async with client_session() as client:
+        tools = (await client.list_tools()).tools
+    tool = next(t for t in tools if t.name == "recommend_outfits_by_situation")
+    assert "season" in tool.inputSchema.get("required", [])
+    prop = tool.inputSchema["properties"]["season"]
+    assert set(prop.get("enum", [])) == {"봄가을", "여름", "겨울"}
