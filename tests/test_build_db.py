@@ -261,3 +261,34 @@ def test_build_strict_raises(tmp_path) -> None:
     )
     with pytest.raises(build_db.ParseError):
         build_db.build(root, tmp_path / "o.db", strict=True)
+
+
+def test_parse_computes_season_fit() -> None:
+    # 반팔+린넨 상의, 하의는 소재 미지정(보온 결측) → 여름 2군
+    row = build_db.parse_outfit(
+        _doc(30, top_sleeve="반팔", top_material=["린넨"]), now="t"
+    )
+    assert row["summer_fit"] == 2       # 하의 보온 결측 → 2군
+    assert row["winter_fit"] == 0       # 반팔 → 겨울 부적합
+    assert row["springfall_fit"] == 1   # 아우터 없음 → 1군
+
+
+def test_parse_summer_fit_tier1_when_labels_complete() -> None:
+    row = build_db.parse_outfit(
+        _doc(31, top_sleeve="반팔", top_material=["린넨"],
+             bottom_material=["데님"]), now="t"
+    )
+    assert row["summer_fit"] == 1
+
+
+def test_build_persists_fit_columns(tmp_path) -> None:
+    root = tmp_path / "labels"
+    _write(root, "모던", 1, top_sleeve="반팔", top_material=["린넨"],
+           bottom_material=["데님"])
+    dest = tmp_path / "out.db"
+    build_db.build(root, dest, url_base="https://b")
+    conn = sqlite3.connect(dest)
+    r = conn.execute(
+        "SELECT summer_fit, winter_fit, springfall_fit FROM outfits"
+    ).fetchone()
+    assert r == (1, 0, 1)

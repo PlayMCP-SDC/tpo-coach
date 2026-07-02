@@ -23,7 +23,7 @@ from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
-from playmcp_server.db import schema
+from playmcp_server.db import schema, season_fit
 from playmcp_server.db.vocab import (
     CATEGORIES_BY_PART,
     LENGTHS,
@@ -57,14 +57,14 @@ _INSERT = (
     "bottom_category,bottom_length,bottom_material,bottom_warmth,"
     "outer_category,outer_length,outer_sleeve,outer_material,outer_warmth,"
     "dress_category,dress_length,dress_sleeve,dress_material,dress_warmth,"
-    "is_complete,"
+    "is_complete,summer_fit,winter_fit,springfall_fit,"
     "created_at,updated_at,deleted_at) "
     "VALUES (:id,:image_url,:style,:substyle,"
     ":top_category,:top_length,:top_sleeve,:top_material,:top_warmth,"
     ":bottom_category,:bottom_length,:bottom_material,:bottom_warmth,"
     ":outer_category,:outer_length,:outer_sleeve,:outer_material,:outer_warmth,"
     ":dress_category,:dress_length,:dress_sleeve,:dress_material,:dress_warmth,"
-    ":is_complete,"
+    ":is_complete,:summer_fit,:winter_fit,:springfall_fit,"
     ":created_at,:updated_at,NULL)"
 )
 
@@ -181,6 +181,10 @@ def parse_outfit(doc: dict, *, now: str, url_base: str = "") -> dict:
         row["dress_category"] is not None
         or (row["top_category"] is not None and row["bottom_category"] is not None)
     )
+    # 계절 적합 사전계산 (0/1/2) — 규칙·값 의미: db/season_fit.py
+    row["summer_fit"] = season_fit.summer_fit(row)
+    row["winter_fit"] = season_fit.winter_fit(row)
+    row["springfall_fit"] = season_fit.springfall_fit(row)
     # dedupe 키(INSERT 시 무시되는 부가 키). 전체 라벨 기준.
     row["_sig"] = _label_signature(lab)
     return row

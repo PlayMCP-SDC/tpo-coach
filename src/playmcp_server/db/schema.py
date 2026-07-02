@@ -2,7 +2,7 @@
 
 한 행 = 한 이미지(셋업). 부위(상의/하의/아우터/원피스)별 카테고리·기장을
 고정 컬럼으로 담는다(부위당 의류 최대 1개). 개별 의류(garments)는 별도
-독립 소스이며 이 스키마에 포함하지 않는다.
+테이블에 독립 소스로 저장한다.
 
 soft delete: deleted_at 이 NULL 이면 활성 행. 인덱스는 활성 행만 대상으로 한다.
 """
@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS outfits (
 
     is_complete INTEGER,            -- 완성 코디 여부(원피스 or 상의+하의)
 
+    -- 계절 적합(파생): 0 부적합 / 1 적합·1군 / 2 적합·2군. NULL = 미파생.
+    -- 규칙·값 의미: db/season_fit.py
+    summer_fit     INTEGER,
+    winter_fit     INTEGER,
+    springfall_fit INTEGER,
+
     created_at  TEXT,               -- 파일 생성일자(JSON)
     updated_at  TEXT,               -- 마지막 변경 시각
     deleted_at  TEXT                -- soft delete (NULL = 활성)
@@ -39,6 +45,12 @@ CREATE INDEX IF NOT EXISTS idx_outfits_style
   ON outfits(style) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_outfits_substyle
   ON outfits(substyle) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_outfits_summer_fit
+  ON outfits(style, summer_fit) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_outfits_winter_fit
+  ON outfits(style, winter_fit) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_outfits_springfall_fit
+  ON outfits(style, springfall_fit) WHERE deleted_at IS NULL;
 
 -- 개별 의류(garments) — AI-Hub 71501 '의류 통합 데이터'. 한 행 = 옷 1점.
 CREATE TABLE IF NOT EXISTS clothing_items (

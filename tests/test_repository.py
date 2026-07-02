@@ -166,7 +166,7 @@ def test_outfit_has_season_fields() -> None:
 def _repo_with(rows):
     import sqlite3
 
-    from playmcp_server.db import schema
+    from playmcp_server.db import derive_fit, schema
     from playmcp_server.db.repository import SQLiteOutfitRepository
 
     conn = sqlite3.connect(":memory:")
@@ -180,6 +180,7 @@ def _repo_with(rows):
             [r["_id"], f"u/{r['_id']}", "모던", *cols.values()],
         )
     conn.commit()
+    derive_fit.derive(conn)  # 계절 필터는 파생된 fit 컬럼을 쓴다
     return SQLiteOutfitRepository(conn)
 
 
@@ -332,11 +333,11 @@ def test_sample_excludes_incomplete() -> None:
 
 
 def test_summer_prefers_short_sleeve_strongly() -> None:
-    # 반팔(선호)·긴팔(비선호) 각 20건, 모두 완성. n=1 을 여러 번 뽑아 반팔이 지배적인지.
+    # 반팔(선호)·7부소매(허용·비선호) 각 20건. n=1 반복 추출로 반팔 지배 확인.
     rows = []
     for i in range(20):
         rows.append({"_id": f"s{i}", "top_sleeve": "반팔", "is_complete": 1})
-        rows.append({"_id": f"l{i}", "top_sleeve": "긴팔", "is_complete": 1})
+        rows.append({"_id": f"h{i}", "top_sleeve": "7부소매", "is_complete": 1})
     repo = _repo_with(rows)
     short = sum(
         1
@@ -345,6 +346,36 @@ def test_summer_prefers_short_sleeve_strongly() -> None:
         == "반팔"
     )
     assert short >= 80, f"반팔 선택 {short}/100 — 편향 약함"
+
+
+def test_sample_prefers_tier1_over_tier2() -> None:
+    # 1군 2건 + 2군 18건, n=2 → 항상 1군만 나온다 (tier 정렬은 결정적)
+    rows = [
+        {"_id": "c1", "top_category": "티셔츠", "top_sleeve": "반팔",
+         "top_warmth": "시원"},
+        {"_id": "c2", "top_category": "티셔츠", "top_sleeve": "반팔",
+         "top_warmth": "시원"},
+    ]
+    for i in range(18):
+        rows.append({"_id": f"m{i}", "top_category": "티셔츠",
+                     "top_sleeve": "반팔"})  # 보온 결측 → 2군
+    repo = _repo_with(rows)
+    for _ in range(20):
+        got = {
+            o.id for o in repo.sample_outfits(style="모던", n=2, season="여름")
+        }
+        assert got == {"c1", "c2"}
+
+
+def test_sample_fills_with_tier2_when_tier1_short() -> None:
+    rows = [
+        {"_id": "c1", "top_category": "티셔츠", "top_sleeve": "반팔",
+         "top_warmth": "시원"},
+        {"_id": "m1", "top_category": "티셔츠", "top_sleeve": "반팔"},
+    ]
+    repo = _repo_with(rows)
+    got = {o.id for o in repo.sample_outfits(style="모던", n=2, season="여름")}
+    assert got == {"c1", "m1"}
 
 
 def test_outfit_maps_new_columns() -> None:

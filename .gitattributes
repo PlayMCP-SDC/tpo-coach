@@ -1,0 +1,1 @@
+src/playmcp_server/data/clothing.db filter=lfs diff=lfs merge=lfs -text
