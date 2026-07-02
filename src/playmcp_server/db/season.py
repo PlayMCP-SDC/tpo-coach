@@ -106,8 +106,11 @@ _RAND01 = "((RANDOM() & 9223372036854775807) / 9223372036854775807.0)"
 
 
 def _summer_score() -> str:
-    """여름 선호점수: 상의 소매가 반팔·민소매·캡 이면 1.0, 아니면 0.0."""
-    return "CASE WHEN top_sleeve IN ('반팔','민소매','캡') THEN 1.0 ELSE 0.0 END"
+    """여름 선호점수: 상의·원피스 소매가 반팔·민소매·캡이면 1.0, 아니면 0.0."""
+    return (
+        "CASE WHEN top_sleeve IN ('반팔','민소매','캡') "
+        "OR dress_sleeve IN ('반팔','민소매','캡') THEN 1.0 ELSE 0.0 END"
+    )
 
 
 def _winter_score() -> str:

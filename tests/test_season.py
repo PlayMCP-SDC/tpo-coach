@@ -113,7 +113,9 @@ def test_summer_score_values(db) -> None:
     assert _score(db, e, top_sleeve="반팔") == 1.0
     assert _score(db, e, top_sleeve="민소매") == 1.0
     assert _score(db, e, top_sleeve="캡") == 1.0
+    assert _score(db, e, dress_sleeve="민소매") == 1.0  # 원피스 코디도 만점
     assert _score(db, e, top_sleeve="긴팔") == 0.0
+    assert _score(db, e, dress_sleeve="긴팔") == 0.0
     assert _score(db, e, top_sleeve=None) == 0.0
 
 
