@@ -50,11 +50,33 @@ def test_parse_type_maps_groups() -> None:
     assert build_items.parse_type("07jumpsuit_01x")[0] == "dress"
 
 
+def test_parse_type_outer_group() -> None:
+    # 71501 실측: coat/jacket/jumper/cardigan 은 zip 이름만 '상의'고
+    # type 은 이미 01outer_* group 이다 → outer 로 매핑.
+    assert build_items.parse_type("01outer_01coat") == ("outer", "coat")
+    assert build_items.parse_type("01outer_02jacket") == ("outer", "jacket")
+    assert build_items.parse_type("01outer_03jumper") == ("outer", "jumper")
+    assert build_items.parse_type("01outer_04cardigan") == ("outer", "cardigan")
+
+
+def test_parse_type_onepiece_single_token() -> None:
+    # 71501 실측: onepiece 는 group_sub 가 아니라 단일 토큰 + 괄호 세부.
+    assert build_items.parse_type("03-1onepiece(dress)") == ("dress", "dress")
+    # 원문 오타 'jumpsuite' 는 'jumpsuit' 로 정규화
+    assert build_items.parse_type("03-2onepiece(jumpsuite)") == ("dress", "jumpsuit")
+
+
 def test_normalize_colors_maps_and_drops_unknown() -> None:
     # 알 수 없는 토큰(Cyan)은 버리고, 순서·중복제거 유지
     assert build_items.normalize_colors("Cyan,Blue,White,blue") == ["파랑", "흰색"]
     assert build_items.normalize_colors("") == []
     assert build_items.normalize_colors(None) == []
+
+
+def test_normalize_colors_71501_quirks() -> None:
+    # 실측 오타 'Orenge' 는 주황으로 흡수, 'Mixed'(멀티컬러)는 의도적 미매핑
+    assert build_items.normalize_colors("Orenge") == ["주황"]
+    assert build_items.normalize_colors("Mixed") == []
 
 
 def test_parse_item_basic() -> None:
@@ -97,6 +119,27 @@ def test_build_loads_items(tmp_path) -> None:
     conn = sqlite3.connect(dest)
     try:
         assert conn.execute("SELECT COUNT(*) FROM clothing_items").fetchone()[0] == 2
+    finally:
+        conn.close()
+
+
+def test_build_loads_onepiece_end_to_end(tmp_path) -> None:
+    """onepiece 단일 토큰 + Orenge 오타가 build() 전 구간을 통과하는지 가드."""
+    root = tmp_path / "labels"
+    _write(
+        root, 1,
+        type_="03-1onepiece(dress)", color="Orenge",
+        name="01_sou_1_1_wear_03-1onepiece(dress)_woman",
+    )
+    dest = tmp_path / "out.db"
+    loaded, skipped = build_items.build([root], dest)
+    assert (loaded, skipped) == (1, 0)
+    conn = sqlite3.connect(dest)
+    try:
+        row = conn.execute(
+            "SELECT category, subcategory, color, shot FROM clothing_items"
+        ).fetchone()
+        assert row == ("dress", "dress", "주황", "wear")
     finally:
         conn.close()
 

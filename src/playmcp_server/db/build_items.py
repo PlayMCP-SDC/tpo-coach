@@ -29,11 +29,12 @@ logger = logging.getLogger("playmcp_server.db.build_items")
 _DATA = Path(__file__).resolve().parent.parent / "data"
 
 # 영문 색 라벨 → 우리 16색 (71501 라벨은 아래 12색만 등장. 소문자/오타 흡수)
+# 'Mixed'(멀티컬러)는 의도적으로 매핑하지 않는다 → color=NULL(색 조회에서 제외).
 COLOR_EN_TO_KR: dict[str, str] = {
     "black": "검정", "white": "흰색", "gray": "회색", "grey": "회색",
     "blue": "파랑", "beige": "베이지", "brown": "갈색", "green": "초록",
     "pink": "분홍", "red": "빨강", "purple": "보라", "yellow": "노랑",
-    "orange": "주황",
+    "orange": "주황", "orenge": "주황",  # 오타 실측(71501)
 }
 GENDER_MAP: dict[str, str] = {"MALE": "남성", "FEMALE": "여성"}
 GROUP_TO_CATEGORY: dict[str, str] = {
@@ -50,8 +51,19 @@ def _strip_digits(s: str) -> str:
     return re.sub(r"^\d+", "", s)
 
 
+# onepiece 는 group_sub 형식이 아니라 단일 토큰: '03-1onepiece(dress)',
+# '03-2onepiece(jumpsuite)'. 괄호 안이 세부 종류다.
+_ONEPIECE_RE = re.compile(r"^[\d-]*onepiece\((\w+)\)$")
+
+
 def parse_type(type_str: str) -> tuple[str, str]:
-    """'02top_04shirt' → ('top','shirt'), '04bottom_01pants' → ('bottom','pants')."""
+    """'02top_04shirt' → ('top','shirt'), '01outer_01coat' → ('outer','coat'),
+    '03-1onepiece(dress)' → ('dress','dress')."""
+    m = _ONEPIECE_RE.match(type_str or "")
+    if m:
+        # 데이터 원문 오타 'jumpsuite' 는 'jumpsuit' 로 정규화한다.
+        sub = {"jumpsuite": "jumpsuit"}.get(m.group(1), m.group(1))
+        return "dress", sub
     parts = (type_str or "").split("_")
     group = _strip_digits(parts[0]) if parts else ""
     sub = _strip_digits(parts[1]) if len(parts) > 1 else ""
