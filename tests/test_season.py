@@ -1,6 +1,7 @@
 """계절 하드 필터 SQL 조각 — 실제 SQLite 로 배제 동작 검증."""
 
 import sqlite3
+from datetime import datetime
 
 import pytest
 
@@ -9,6 +10,7 @@ from playmcp_server.db.season import (
     SEASONS,
     _summer_score,
     _winter_score,
+    resolve_season,
     season_order_by,
     season_where,
 )
@@ -116,3 +118,31 @@ def test_order_by_only_summer_winter() -> None:
     assert season_order_by("없는계절") == ("", [])
     sql, params = season_order_by("여름")
     assert params == [0.85] and "?" in sql
+
+
+def test_resolve_season_explicit_wins() -> None:
+    # 유효한 명시값은 월과 무관하게 그대로
+    assert resolve_season("여름", now=datetime(2026, 1, 15)) == "여름"
+    assert resolve_season("겨울", now=datetime(2026, 7, 2)) == "겨울"
+
+
+def test_resolve_season_invalid_falls_back_to_month() -> None:
+    # 미지원 문자열은 무시하고 월 기본값으로 폴백
+    assert resolve_season("겨울잠", now=datetime(2026, 7, 2)) == "여름"
+
+
+def test_resolve_season_none_uses_current_month() -> None:
+    # now 미주입 시에도 항상 유효한 계절을 돌려준다
+    assert resolve_season(None) in SEASONS
+
+
+@pytest.mark.parametrize(
+    ("month", "season"),
+    [
+        (1, "겨울"), (2, "겨울"), (3, "봄가을"), (5, "봄가을"),
+        (6, "여름"), (8, "여름"), (9, "봄가을"), (10, "봄가을"),
+        (11, "겨울"), (12, "겨울"),
+    ],
+)
+def test_resolve_season_month_boundaries(month: int, season: str) -> None:
+    assert resolve_season(None, now=datetime(2026, month, 1)) == season
