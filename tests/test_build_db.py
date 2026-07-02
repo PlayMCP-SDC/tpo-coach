@@ -16,14 +16,25 @@ def _doc(
     top_cat: str | None = "블라우스",
     bottom_cat: str | None = "팬츠",
     bottom_len: str | None = "롱",
+    top_sleeve: str | None = None,
+    top_material: list[str] | None = None,
+    bottom_material: list[str] | None = None,
 ) -> dict:
     """최소 유효 라벨링 JSON 문서를 만든다."""
+    top: dict = {"카테고리": top_cat} if top_cat else {}
+    if top_sleeve is not None:
+        top["소매기장"] = top_sleeve
+    if top_material is not None:
+        top["소재"] = top_material
+    bottom: dict = (
+        {"카테고리": bottom_cat, "기장": bottom_len} if bottom_cat else {}
+    )
+    if bottom_material is not None:
+        bottom["소재"] = bottom_material
     lab: dict = {
         "스타일": [{"스타일": style, "서브스타일": substyle}],
-        "상의": [{"카테고리": top_cat} if top_cat else {}],
-        "하의": [
-            {"카테고리": bottom_cat, "기장": bottom_len} if bottom_cat else {}
-        ],
+        "상의": [top],
+        "하의": [bottom],
         "아우터": [{}],
         "원피스": [{}],
     }
@@ -164,6 +175,79 @@ def test_build_reload_replaces_outfits(tmp_path) -> None:
         assert conn.execute("SELECT COUNT(*) FROM outfits").fetchone()[0] == 1
     finally:
         conn.close()
+
+def test_parse_extracts_sleeve_material_warmth() -> None:
+    row = build_db.parse_outfit(
+        _doc(9, top_sleeve="반팔", top_material=["우븐", "린넨"]),
+        now="t",
+    )
+    assert row["top_sleeve"] == "반팔"
+    assert row["top_material"] == "우븐,린넨"
+    assert row["top_warmth"] == "시원"       # 린넨 → 시원
+    assert "bottom_sleeve" not in row         # 하의엔 sleeve 없음
+    assert row["bottom_material"] is None     # 소재 미지정
+    assert row["bottom_warmth"] is None
+
+
+def test_parse_bottom_warmth_from_material() -> None:
+    row = build_db.parse_outfit(
+        _doc(10, bottom_material=["코듀로이"]), now="t"
+    )
+    assert row["bottom_material"] == "코듀로이"
+    assert row["bottom_warmth"] == "따뜻"
+
+
+def test_parse_rejects_unknown_sleeve() -> None:
+    with pytest.raises(build_db.ParseError, match="소매기장"):
+        build_db.parse_outfit(_doc(1, top_sleeve="쓰리쿼터"), now="t")
+
+
+def test_parse_rejects_unknown_material() -> None:
+    with pytest.raises(build_db.ParseError, match="소재"):
+        build_db.parse_outfit(_doc(1, top_material=["금속"]), now="t")
+
+
+def test_build_persists_season_columns(tmp_path) -> None:
+    root = tmp_path / "labels"
+    _write(root, "모던", 1, top_sleeve="긴팔", top_material=["울/캐시미어"])
+    dest = tmp_path / "out.db"
+    build_db.build(root, dest, url_base="https://b")
+    conn = sqlite3.connect(dest)
+    r = conn.execute(
+        "SELECT top_sleeve, top_material, top_warmth FROM outfits"
+    ).fetchone()
+    assert r == ("긴팔", "울/캐시미어", "따뜻")
+
+
+def test_parse_is_complete_top_and_bottom() -> None:
+    row = build_db.parse_outfit(_doc(20), now="t")  # 상의+하의 기본
+    assert row["is_complete"] == 1
+
+
+def test_parse_incomplete_top_only() -> None:
+    row = build_db.parse_outfit(_doc(21, bottom_cat=None), now="t")  # 상의만
+    assert row["is_complete"] == 0
+
+
+def test_parse_complete_dress_only() -> None:
+    # 상·하 없이 원피스만 있어도 완성
+    doc = _doc(22, top_cat=None, bottom_cat=None)
+    doc["데이터셋 정보"]["데이터셋 상세설명"]["라벨링"]["원피스"] = [
+        {"카테고리": "드레스"}
+    ]
+    row = build_db.parse_outfit(doc, now="t")
+    assert row["is_complete"] == 1
+
+
+def test_build_persists_is_complete(tmp_path) -> None:
+    root = tmp_path / "labels"
+    _write(root, "모던", 1)                    # 상의+하의 → 완성
+    _write(root, "모던", 2, bottom_cat=None)   # 상의만 → 불완전
+    dest = tmp_path / "out.db"
+    build_db.build(root, dest, url_base="https://b")
+    conn = sqlite3.connect(dest)
+    got = dict(conn.execute("SELECT id, is_complete FROM outfits").fetchall())
+    assert got == {"1": 1, "2": 0}
 
 
 def test_build_strict_raises(tmp_path) -> None:

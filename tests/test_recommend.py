@@ -19,6 +19,13 @@ from playmcp_server.tools.recommend import (
 )
 
 
+def test_season_list_matches_canonical() -> None:
+    from playmcp_server.db.season import SEASONS
+    from playmcp_server.tools.recommend import _SEASON_LIST
+
+    assert set(_SEASON_LIST) == SEASONS
+
+
 def test_clamp_n_bounds() -> None:
     assert _clamp_n(0) == 1
     assert _clamp_n(1) == 1
@@ -77,7 +84,9 @@ def small_db(tmp_path, monkeypatch):
 
 def test_recommend_two_styles_distributes(small_db) -> None:
     # small_db: 로맨틱 a·b(2건) + 스트리트 c(1건)
-    out = _recommend(["로맨틱", "스트리트"], 3, title="", label_styles=False)
+    out = _recommend(
+        ["로맨틱", "스트리트"], 3, title="", label_styles=False, season="봄가을"
+    )
     assert out.count("![코디]") == 3  # 총 3개
     assert "https://img/c.jpg" in out  # 스트리트도 포함(단일이면 안 나옴)
 
@@ -86,6 +95,70 @@ def test_recommend_all_invalid_returns_guidance(small_db) -> None:
     out = _recommend(["xx", "yy"], 3, title="", label_styles=False)
     assert "지원하는 스타일이 없습니다" in out
     assert "스트리트" in out
+
+
+@pytest.fixture
+def seasonal_db(tmp_path, monkeypatch):
+    """계절 라벨이 있는 임시 DB — 여름 필터 통합 검증용.
+
+    여름 적합 2건(s1·s2) + 부적합 3건(w1 긴팔, w2 니트웨어, w3 아우터).
+    """
+    db = tmp_path / "s.db"
+    conn = sqlite3.connect(db)
+    schema.init_schema(conn)
+    conn.executemany(
+        "INSERT INTO outfits (id,image_url,style,top_category,top_sleeve,"
+        "outer_category,top_warmth) VALUES (?,?,?,?,?,?,?)",
+        [
+            ("s1", "https://img/s1.jpg", "모던", "티셔츠", "반팔", None, "시원"),
+            ("s2", "https://img/s2.jpg", "모던", "블라우스", "민소매", None, None),
+            ("w1", "https://img/w1.jpg", "모던", "티셔츠", "긴팔", None, None),
+            ("w2", "https://img/w2.jpg", "모던", "니트웨어", "반팔", None, None),
+            ("w3", "https://img/w3.jpg", "모던", "티셔츠", "반팔", "가디건", None),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
+    repository.reset_repository()
+    yield
+    repository.reset_repository()
+
+
+@pytest.mark.asyncio
+async def test_summer_recommendation_has_no_offseason_items(
+    seasonal_db, client_session
+) -> None:
+    # 여름 추천엔 긴팔·니트·아우터가 0건, 부족하면 채우지 않고 안내
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_situation",
+            {"situation": "여름 휴가", "styles": ["모던"],
+             "n": 5, "season": "여름"},
+        )
+    text = res.content[0].text
+    for bad in ("w1", "w2", "w3"):
+        assert f"https://img/{bad}.jpg" not in text
+    assert text.count("![코디]") == 2
+    assert "2건뿐" in text
+
+
+@pytest.mark.asyncio
+async def test_by_style_defaults_to_resolved_season(
+    seasonal_db, client_session, monkeypatch
+) -> None:
+    # by_style 에서 season 생략 → 서버가 확정한 계절로 필터된다
+    from playmcp_server.tools import recommend as rec
+
+    monkeypatch.setattr(rec, "resolve_season", lambda s, now=None: "여름")
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_style", {"style": "모던", "n": 5}
+        )
+    text = res.content[0].text
+    for bad in ("w1", "w2", "w3"):
+        assert f"https://img/{bad}.jpg" not in text
+    assert text.count("![코디]") == 2
 
 
 @pytest.mark.asyncio
@@ -116,7 +189,8 @@ async def test_by_situation_multi_style_distributes(small_db, client_session) ->
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "주말 소개팅", "styles": ["로맨틱", "스트리트"], "n": 3},
+            {"situation": "주말 소개팅", "styles": ["로맨틱", "스트리트"],
+             "n": 3, "season": "봄가을"},
         )
     text = res.content[0].text
     assert "주말 소개팅" in text          # 상황 echo
@@ -132,7 +206,8 @@ async def test_by_situation_heading_omits_styles_absent_from_results(
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "여행", "styles": ["로맨틱", "모던"], "n": 2},
+            {"situation": "여행", "styles": ["로맨틱", "모던"],
+             "n": 2, "season": "봄가을"},
         )
     text = res.content[0].text
     assert "로맨틱" in text          # 결과가 있는 스타일은 표기
@@ -145,7 +220,8 @@ async def test_by_situation_filters_invalid_styles(small_db, client_session) -> 
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "여행", "styles": ["로맨틱", "없는거"], "n": 3},
+            {"situation": "여행", "styles": ["로맨틱", "없는거"],
+             "n": 3, "season": "봄가을"},
         )
     text = res.content[0].text
     assert "지원하는 스타일이 없습니다" not in text  # 유효분(로맨틱)으로 진행
@@ -157,7 +233,7 @@ async def test_by_situation_all_invalid_guides(small_db, client_session) -> None
     async with client_session() as client:
         res = await client.call_tool(
             "recommend_outfits_by_situation",
-            {"situation": "여행", "styles": ["xx", "yy"]},
+            {"situation": "여행", "styles": ["xx", "yy"], "season": "봄가을"},
         )
     text = res.content[0].text
     assert "지원하는 스타일이 없습니다" in text and "스트리트" in text
@@ -180,6 +256,16 @@ async def test_by_situation_schema_advertises_style_enum(client_session) -> None
     tool = next(t for t in tools if t.name == "recommend_outfits_by_situation")
     items = tool.inputSchema["properties"]["styles"]["items"]
     assert set(items.get("enum", [])) == set(STYLES)
+
+
+@pytest.mark.asyncio
+async def test_by_style_schema_advertises_season_enum(client_session) -> None:
+    # 스타일 도구도 상황 도구와 동일하게 계절 enum 을 스키마에 광고해야 한다
+    async with client_session() as client:
+        tools = (await client.list_tools()).tools
+    tool = next(t for t in tools if t.name == "recommend_outfits_by_style")
+    enum = tool.inputSchema["properties"]["season"].get("enum", [])
+    assert {"봄가을", "여름", "겨울"} <= set(enum)
 
 
 @pytest.mark.asyncio
@@ -212,10 +298,17 @@ def test_sample_perf_on_real_db(monkeypatch) -> None:
         t0 = time.perf_counter()
         out = repo.sample_outfits(style="스트리트", n=3)
         elapsed = time.perf_counter() - t0
+        t1 = time.perf_counter()
+        out_summer = repo.sample_outfits(style="스트리트", n=3, season="여름")
+        elapsed_summer = time.perf_counter() - t1
     finally:
         repository.reset_repository()
     assert len(out) == 3
     assert elapsed < 1.0, f"sample 너무 느림: {elapsed:.3f}s (p99 3s 위험)"
+    assert len(out_summer) == 3
+    assert elapsed_summer < 1.0, (
+        f"여름 필터 sample 너무 느림: {elapsed_summer:.3f}s (p99 3s 위험)"
+    )
 
 
 def test_normalize_styles_dedup_order_filter() -> None:
@@ -245,3 +338,79 @@ def test_interleave_round_robin() -> None:
 def test_interleave_skips_empty_pool() -> None:
     a = [_mk("a0", "모던")]
     assert [o.id for o in _interleave([[], a])] == ["a0"]
+
+
+def test_recommend_passes_season(monkeypatch) -> None:
+    # _recommend 가 season 을 sample_outfits 로 그대로 넘기는지 확인
+    from playmcp_server.tools import recommend as rec
+
+    seen = {}
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None):
+            seen["season"] = season
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 1, title="", label_styles=False, season="여름"
+    )
+    assert seen["season"] == "여름"
+    assert "![코디]" in out
+
+
+@pytest.mark.asyncio
+async def test_by_situation_accepts_season(small_db, client_session) -> None:
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_situation",
+            {"situation": "여름 소개팅", "styles": ["로맨틱"],
+             "n": 2, "season": "여름"},
+        )
+    text = res.content[0].text
+    # 여름 필터로도 결과가 나옴(small_db 는 기장/보온 결측→통과)
+    assert "![코디]" in text
+
+
+def test_recommend_resolves_missing_season(monkeypatch) -> None:
+    # season 미지정이어도 _recommend 가 항상 유효한 계절로 확정해 넘긴다
+    from playmcp_server.db.season import SEASONS
+    from playmcp_server.tools import recommend as rec
+
+    seen = {}
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None):
+            seen["season"] = season
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    rec._recommend(["모던"], 1, title="", label_styles=False, season=None)
+    assert seen["season"] in SEASONS
+
+
+def test_recommend_appends_notice_when_pool_short(monkeypatch) -> None:
+    # 풀이 요청 개수보다 적으면 채우지 않고 안내 한 줄을 붙인다
+    from playmcp_server.tools import recommend as rec
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None):
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 5, title="", label_styles=False, season="여름"
+    )
+    assert out.count("![코디]") == 1
+    assert "1건뿐" in out
+
+
+@pytest.mark.asyncio
+async def test_by_situation_schema_requires_season(client_session) -> None:
+    # 상황 도구는 season 이 필수 + enum 3종(널 없음)이어야 한다
+    async with client_session() as client:
+        tools = (await client.list_tools()).tools
+    tool = next(t for t in tools if t.name == "recommend_outfits_by_situation")
+    assert "season" in tool.inputSchema.get("required", [])
+    prop = tool.inputSchema["properties"]["season"]
+    assert set(prop.get("enum", [])) == {"봄가을", "여름", "겨울"}

@@ -148,6 +148,41 @@ def test_sample_outfits_negative_n_returns_empty(repo: SQLiteOutfitRepository) -
     assert repo.sample_outfits(style="모던", n=-1) == []
 
 
+def test_outfit_has_season_fields() -> None:
+    from playmcp_server.models import Outfit
+
+    o = Outfit(
+        id="x", image_url="u", style="모던",
+        top_sleeve="반팔", top_material="린넨", top_warmth="시원",
+        bottom_warmth="중립",
+    )
+    assert o.top_sleeve == "반팔"
+    assert o.top_material == "린넨"
+    assert o.top_warmth == "시원"
+    assert o.outer_sleeve is None  # 기본값 None
+    assert o.dress_warmth is None
+
+
+def _repo_with(rows):
+    import sqlite3
+
+    from playmcp_server.db import schema
+    from playmcp_server.db.repository import SQLiteOutfitRepository
+
+    conn = sqlite3.connect(":memory:")
+    schema.init_schema(conn)
+    for r in rows:
+        cols = {k: v for k, v in r.items() if k != "_id"}
+        keys = ["id", "image_url", "style", *cols.keys()]
+        ph = ",".join("?" * len(keys))
+        conn.execute(
+            f"INSERT INTO outfits ({','.join(keys)}) VALUES ({ph})",
+            [r["_id"], f"u/{r['_id']}", "모던", *cols.values()],
+        )
+    conn.commit()
+    return SQLiteOutfitRepository(conn)
+
+
 # --- clothing_items (개별 의류) : get_item / find_bottoms ---
 
 _ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
@@ -266,3 +301,58 @@ def test_find_bottoms_round_robin_diversity(
     got = items_repo.find_bottoms(["검정", "주황"], limit=2)
     assert len(got) == 2
     assert {it.color for it in got} == {"검정", "주황"}
+
+
+def test_sample_applies_season_filter() -> None:
+    repo = _repo_with([
+        {"_id": "keep", "bottom_length": "미디"},
+        {"_id": "drop", "bottom_length": "맥시"},   # 여름 배제
+    ])
+    got = {o.id for o in repo.sample_outfits(style="모던", n=10, season="여름")}
+    assert got == {"keep"}
+
+
+def test_sample_no_season_returns_all() -> None:
+    repo = _repo_with([
+        {"_id": "a", "bottom_length": "맥시"},
+        {"_id": "b", "bottom_length": "미디"},
+    ])
+    got = {o.id for o in repo.sample_outfits(style="모던", n=10)}
+    assert got == {"a", "b"}
+
+
+def test_sample_excludes_incomplete() -> None:
+    repo = _repo_with([
+        {"_id": "keep", "is_complete": 1},
+        {"_id": "null_ok"},                 # is_complete 미지정(NULL) → 통과
+        {"_id": "drop", "is_complete": 0},  # 불완전 → 제외
+    ])
+    got = {o.id for o in repo.sample_outfits(style="모던", n=10)}
+    assert got == {"keep", "null_ok"}
+
+
+def test_summer_prefers_short_sleeve_strongly() -> None:
+    # 반팔(선호)·긴팔(비선호) 각 20건, 모두 완성. n=1 을 여러 번 뽑아 반팔이 지배적인지.
+    rows = []
+    for i in range(20):
+        rows.append({"_id": f"s{i}", "top_sleeve": "반팔", "is_complete": 1})
+        rows.append({"_id": f"l{i}", "top_sleeve": "긴팔", "is_complete": 1})
+    repo = _repo_with(rows)
+    short = sum(
+        1
+        for _ in range(100)
+        if repo.sample_outfits(style="모던", n=1, season="여름")[0].top_sleeve
+        == "반팔"
+    )
+    assert short >= 80, f"반팔 선택 {short}/100 — 편향 약함"
+
+
+def test_outfit_maps_new_columns() -> None:
+    repo = _repo_with([
+        {"_id": "z", "top_sleeve": "반팔",
+         "top_material": "린넨", "top_warmth": "시원"},
+    ])
+    o = repo.sample_outfits(style="모던", n=1)[0]
+    assert o.top_sleeve == "반팔"
+    assert o.top_material == "린넨"
+    assert o.top_warmth == "시원"
