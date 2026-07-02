@@ -13,6 +13,7 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Protocol
 
+from playmcp_server.db.season import season_order_by, season_where
 from playmcp_server.models import ClothingItem, Outfit
 
 
@@ -30,7 +31,9 @@ class OutfitRepository(Protocol):
         limit: int = 20,
     ) -> list[Outfit]: ...
 
-    def sample_outfits(self, *, style: str, n: int) -> list[Outfit]: ...
+    def sample_outfits(
+        self, *, style: str, n: int, season: str | None = None
+    ) -> list[Outfit]: ...
 
 
 def _outfit(row: sqlite3.Row) -> Outfit:
@@ -41,12 +44,23 @@ def _outfit(row: sqlite3.Row) -> Outfit:
         substyle=row["substyle"],
         top_category=row["top_category"],
         top_length=row["top_length"],
+        top_sleeve=row["top_sleeve"],
+        top_material=row["top_material"],
+        top_warmth=row["top_warmth"],
         bottom_category=row["bottom_category"],
         bottom_length=row["bottom_length"],
+        bottom_material=row["bottom_material"],
+        bottom_warmth=row["bottom_warmth"],
         outer_category=row["outer_category"],
         outer_length=row["outer_length"],
+        outer_sleeve=row["outer_sleeve"],
+        outer_material=row["outer_material"],
+        outer_warmth=row["outer_warmth"],
         dress_category=row["dress_category"],
         dress_length=row["dress_length"],
+        dress_sleeve=row["dress_sleeve"],
+        dress_material=row["dress_material"],
+        dress_warmth=row["dress_warmth"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         deleted_at=row["deleted_at"],
@@ -146,14 +160,30 @@ class SQLiteOutfitRepository:
         params.append(limit)
         return [_outfit(r) for r in self._conn.execute(sql, params)]
 
-    def sample_outfits(self, *, style: str, n: int) -> list[Outfit]:
-        # SQLite 는 음수 LIMIT 을 "무제한"으로 취급하므로, 호출자(Protocol)를
-        # 신뢰하지 않고 여기서도 0 이상으로 한 번 더 막아준다(방어적 클램프).
+    def sample_outfits(
+        self, *, style: str, n: int, season: str | None = None
+    ) -> list[Outfit]:
+        # 완성 코디만 추천(항상). NULL 은 통과 — 실 DB 는 0/1, 테스트 편의.
+        where = (
+            "style = ? AND deleted_at IS NULL "
+            "AND (is_complete IS NULL OR is_complete = 1)"
+        )
+        params: list[object] = [style]
+        order = "RANDOM()"
+        if season:
+            frag, sp = season_where(season)
+            if frag:
+                where += " AND " + frag
+                params.extend(sp)
+            order_expr, op = season_order_by(season)
+            if order_expr:
+                order = order_expr
+                params.extend(op)
+        # SQLite 는 음수 LIMIT 을 "무제한"으로 취급 → 방어적 클램프.
+        params.append(max(0, n))
         rows = self._conn.execute(
-            "SELECT * FROM outfits "
-            "WHERE style = ? AND deleted_at IS NULL "
-            "ORDER BY RANDOM() LIMIT ?",
-            (style, max(0, n)),
+            f"SELECT * FROM outfits WHERE {where} ORDER BY {order} LIMIT ?",
+            params,
         )
         return [_outfit(r) for r in rows]
 
