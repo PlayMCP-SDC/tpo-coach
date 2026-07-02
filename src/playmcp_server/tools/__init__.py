@@ -6,10 +6,11 @@ server.py 에서 register_tools(mcp) 를 호출한다.
 
 from mcp.server.fastmcp import FastMCP
 
-from playmcp_server.tools import color, recommend
+from playmcp_server.tools import bottoms, color, recommend
 
 
 def register_tools(mcp: FastMCP) -> None:
     """모든 도구 모듈을 FastMCP 인스턴스에 등록한다."""
     color.register_tools(mcp)
     recommend.register_tools(mcp)
+    bottoms.register_tools(mcp)
