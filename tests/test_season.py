@@ -1,6 +1,7 @@
 """계절 하드 필터 SQL 조각 — 실제 SQLite 로 배제 동작 검증."""
 
 import sqlite3
+from datetime import datetime
 
 import pytest
 
@@ -9,6 +10,7 @@ from playmcp_server.db.season import (
     SEASONS,
     _summer_score,
     _winter_score,
+    resolve_season,
     season_order_by,
     season_where,
 )
@@ -51,6 +53,19 @@ def test_summer_excludes_warm_coat_maxi(db) -> None:
     _insert(db, "null", top_warmth=None)               # 결측 → 통과
     db.commit()
     assert _kept(db, "여름") == {"ok", "null"}
+
+
+def test_summer_v2_excludes_outer_longsleeve_knit_hoodie(db) -> None:
+    _insert(db, "ok", top_sleeve="반팔", top_category="티셔츠")
+    _insert(db, "half", top_sleeve="7부소매")           # 7부 → 통과
+    _insert(db, "nulls")                                 # 전부 결측 → 통과
+    _insert(db, "cardi", outer_category="가디건")        # 아우터 → 탈락
+    _insert(db, "long", top_sleeve="긴팔")               # 긴팔 상의 → 탈락
+    _insert(db, "dlong", dress_sleeve="긴팔")            # 긴팔 원피스 → 탈락
+    _insert(db, "knit", top_category="니트웨어")         # 니트웨어 → 탈락
+    _insert(db, "hood", top_category="후드티")           # 후드티 → 탈락
+    db.commit()
+    assert _kept(db, "여름") == {"ok", "half", "nulls"}
 
 
 def test_winter_excludes_cool_sleeveless_mini_bratop(db) -> None:
@@ -98,7 +113,9 @@ def test_summer_score_values(db) -> None:
     assert _score(db, e, top_sleeve="반팔") == 1.0
     assert _score(db, e, top_sleeve="민소매") == 1.0
     assert _score(db, e, top_sleeve="캡") == 1.0
+    assert _score(db, e, dress_sleeve="민소매") == 1.0  # 원피스 코디도 만점
     assert _score(db, e, top_sleeve="긴팔") == 0.0
+    assert _score(db, e, dress_sleeve="긴팔") == 0.0
     assert _score(db, e, top_sleeve=None) == 0.0
 
 
@@ -116,3 +133,31 @@ def test_order_by_only_summer_winter() -> None:
     assert season_order_by("없는계절") == ("", [])
     sql, params = season_order_by("여름")
     assert params == [0.85] and "?" in sql
+
+
+def test_resolve_season_explicit_wins() -> None:
+    # 유효한 명시값은 월과 무관하게 그대로
+    assert resolve_season("여름", now=datetime(2026, 1, 15)) == "여름"
+    assert resolve_season("겨울", now=datetime(2026, 7, 2)) == "겨울"
+
+
+def test_resolve_season_invalid_falls_back_to_month() -> None:
+    # 미지원 문자열은 무시하고 월 기본값으로 폴백
+    assert resolve_season("겨울잠", now=datetime(2026, 7, 2)) == "여름"
+
+
+def test_resolve_season_none_uses_current_month() -> None:
+    # now 미주입 시에도 항상 유효한 계절을 돌려준다
+    assert resolve_season(None) in SEASONS
+
+
+@pytest.mark.parametrize(
+    ("month", "season"),
+    [
+        (1, "겨울"), (2, "겨울"), (3, "봄가을"), (5, "봄가을"),
+        (6, "여름"), (8, "여름"), (9, "봄가을"), (10, "봄가을"),
+        (11, "겨울"), (12, "겨울"),
+    ],
+)
+def test_resolve_season_month_boundaries(month: int, season: str) -> None:
+    assert resolve_season(None, now=datetime(2026, month, 1)) == season

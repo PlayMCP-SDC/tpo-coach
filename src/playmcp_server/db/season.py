@@ -1,13 +1,51 @@
-"""계절 하드 필터 — 코디(세트) 단위 배제 규칙을 SQL WHERE 조각으로.
+"""계절 규칙 단일 출처 — 결정 체인과 하드 필터 SQL 조각.
 
-한 부위라도 계절 금지 조건에 걸리면 코디 전체 제외. 그래서 '유지' 조건은 각
-배제 조건의 부정을 AND 로 결합한다. NULL/결측 값은 통과(제외하지 않음).
-규칙 근거·매핑표: docs/idea/weather_role.md
+resolve_season: 명시 파라미터 > 현재 월(KST) 로 계절을 항상 확정한다.
+season_where: 한 부위라도 계절 금지 조건에 걸리면 코디 전체 제외. 그래서
+'유지' 조건은 각 배제 조건의 부정을 AND 로 결합한다. NULL/결측 값은
+통과(제외하지 않음). 규칙 근거·매핑표: docs/idea/weather_role.md
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone, tzinfo
+
 SEASONS: frozenset[str] = frozenset({"봄가을", "여름", "겨울"})
+
+
+def _kst() -> tzinfo:
+    """Asia/Seoul. tzdata 미설치 환경이면 UTC+9 고정 오프셋 폴백."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo("Asia/Seoul")
+    except Exception:
+        return timezone(timedelta(hours=9))
+
+
+_KST = _kst()
+_SUMMER_MONTHS = frozenset({6, 7, 8})
+_WINTER_MONTHS = frozenset({11, 12, 1, 2})
+
+
+def _season_for_month(month: int) -> str:
+    if month in _SUMMER_MONTHS:
+        return "여름"
+    if month in _WINTER_MONTHS:
+        return "겨울"
+    return "봄가을"
+
+
+def resolve_season(explicit: str | None, now: datetime | None = None) -> str:
+    """계절 결정: 유효한 명시값 > 현재 월(KST) 기본값.
+
+    미지원 문자열은 무시하고 월 기본값으로 폴백한다. now 는 테스트 주입용.
+    """
+    if explicit in SEASONS:
+        return explicit
+    moment = now if now is not None else datetime.now(_KST)
+    return _season_for_month(moment.month)
+
 
 # 보온등급 컬럼(전 부위) / 소매기장 컬럼(하의 제외).
 _WARMTH_COLS = ("top_warmth", "bottom_warmth", "outer_warmth", "dress_warmth")
@@ -37,9 +75,13 @@ def season_where(season: str) -> tuple[str, list[str]]:
     if season == "여름":
         for c in _WARMTH_COLS:
             add(_ne(c, "따뜻"))
-        add(_not_in("outer_category", ("코트", "패딩")))
+        # 아우터 포함 코디 전면 제외 (기존 코트·패딩 규칙을 포섭)
+        clauses.append("outer_category IS NULL")
         add(_ne("bottom_length", "맥시"))
         add(_ne("dress_length", "맥시"))
+        add(_ne("top_sleeve", "긴팔"))
+        add(_ne("dress_sleeve", "긴팔"))
+        add(_not_in("top_category", ("니트웨어", "후드티")))
     elif season == "겨울":
         for c in _WARMTH_COLS:
             add(_ne(c, "시원"))
@@ -64,8 +106,11 @@ _RAND01 = "((RANDOM() & 9223372036854775807) / 9223372036854775807.0)"
 
 
 def _summer_score() -> str:
-    """여름 선호점수: 상의 소매가 반팔·민소매·캡 이면 1.0, 아니면 0.0."""
-    return "CASE WHEN top_sleeve IN ('반팔','민소매','캡') THEN 1.0 ELSE 0.0 END"
+    """여름 선호점수: 상의·원피스 소매가 반팔·민소매·캡이면 1.0, 아니면 0.0."""
+    return (
+        "CASE WHEN top_sleeve IN ('반팔','민소매','캡') "
+        "OR dress_sleeve IN ('반팔','민소매','캡') THEN 1.0 ELSE 0.0 END"
+    )
 
 
 def _winter_score() -> str:
