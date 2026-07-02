@@ -55,6 +55,19 @@ def test_summer_excludes_warm_coat_maxi(db) -> None:
     assert _kept(db, "여름") == {"ok", "null"}
 
 
+def test_summer_v2_excludes_outer_longsleeve_knit_hoodie(db) -> None:
+    _insert(db, "ok", top_sleeve="반팔", top_category="티셔츠")
+    _insert(db, "half", top_sleeve="7부소매")           # 7부 → 통과
+    _insert(db, "nulls")                                 # 전부 결측 → 통과
+    _insert(db, "cardi", outer_category="가디건")        # 아우터 → 탈락
+    _insert(db, "long", top_sleeve="긴팔")               # 긴팔 상의 → 탈락
+    _insert(db, "dlong", dress_sleeve="긴팔")            # 긴팔 원피스 → 탈락
+    _insert(db, "knit", top_category="니트웨어")         # 니트웨어 → 탈락
+    _insert(db, "hood", top_category="후드티")           # 후드티 → 탈락
+    db.commit()
+    assert _kept(db, "여름") == {"ok", "half", "nulls"}
+
+
 def test_winter_excludes_cool_sleeveless_mini_bratop(db) -> None:
     _insert(db, "ok", top_warmth="따뜻", top_sleeve="긴팔", bottom_length="발목")
     _insert(db, "cool", top_warmth="시원")             # 시원 → 탈락
