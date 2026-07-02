@@ -25,7 +25,7 @@
 | `57fc979` | `db/build_item_colors.py`(폴리곤 크롭→extract_colors→item_colors) + 색 소스=label_color 결정 |
 | `d522805` | `recommend_bottoms` 도구(상의색→어울리는 하의) + repository `find_bottoms`/`get_item` |
 
-**동작 검증됨**: 71501 shirt+bottom Validation 라벨 16,216건 적재(미매핑 색 0) → `recommend_bottoms("파랑")` → 검정/파랑/주황/회색 하의(무채색·톤온톤·보색 다양성). 기존 테스트 68개 통과, ruff 통과.
+**동작 검증됨**: 71501 Validation 라벨 **12종 전체 55,056건** 적재(스킵 0, 미매핑 색 0 — §2 #3 참고) → `recommend_bottoms("파랑")` → 검정/파랑/주황/회색 하의(무채색·톤온톤·보색 다양성). 테스트 101개 통과, ruff 통과.
 
 ### 핵심 파일
 - `src/playmcp_server/db/schema.py` — clothing_items, item_colors 테이블
@@ -38,10 +38,11 @@
 
 ### 로컬 데이터 위치 (재빌드용)
 - 다운로드: `~/Downloads/008.의류 통합 데이터(착용 이미지, 치수 및 원단 정보)/01-1.정식개방데이터/`
-  - `Validation/02.라벨링데이터/VL_상품_상의_shirt.zip`, `VL_상품_하의_bottom.zip` (라벨, 다운받음)
-  - `Validation/01.원천데이터/VS_상품_상의_shirt.zip` (shirt 이미지, 다운받음. bottom 이미지 미다운)
-- 라벨은 zip 풀어서 `/tmp/tpo_label`(shirt), `/tmp/tpo_label_bottom` 에 있었음(임시 — 재압축해제 필요할 수 있음)
-- 다운로드 도구: `aihubshell` (`~/Downloads/aihubshell`). `./aihubshell -mode l -datasetkey 71501`(트리), `-mode d -datasetkey 71501 -filekey <n>`(다운). **API 키 필요**(마이페이지/다운로드 화면). filekey 예: shirt라벨 466502, bottom라벨 466511, shirt이미지 466495, bottom이미지 466499.
+  - `Validation/02.라벨링데이터/VL_*.zip` — **12종 전체 확보** (2026-07-02, filekey 466502~466513)
+  - `Validation/01.원천데이터/VS_상품_상의_shirt.zip` (shirt 이미지만. 나머지 이미지 미다운)
+- 라벨 zip 압축 해제(임시): `/tmp/tpo_label`(shirt), `/tmp/tpo_label_bottom`, `/tmp/tpo_labels_all/`(나머지 10종 — 재압축해제 필요할 수 있음)
+- 다운로드 도구: `aihubshell` (`~/Downloads/aihubshell`). `./aihubshell -mode l -datasetkey 71501`(트리·키 불필요). API 키는 `.env` `AIHUB_APIKEY`(오픈 API 이용안내 페이지에서 발급, 이메일 수신).
+  ⚠️ **`-mode d` 는 macOS+한글 파일명에서 병합 버그로 0바이트 zip 생성** — 우회: `curl -L -o download.tar -H "apikey:$AIHUB_APIKEY" "https://api.aihub.or.kr/down/0.6/71501.do?fileSn=<filekey,들>"` → `tar -x` → `*.part*` 를 파이썬/cat 으로 직접 병합.
 
 ### R2 (준비 완료)
 - `.env`에 `R2_ENDPOINT_URL`(계정 e205cb1a68a810e66ca9ad0a6ccf80f0)·`R2_ACCESS_KEY_ID`·`R2_SECRET_ACCESS_KEY`·`R2_BUCKET=tpo-clothing` 채워짐(커밋 금지, gitignore됨). 연결 검증 완료.
@@ -53,7 +54,9 @@
 2. ~~**패키지 `data/clothing.db`에 clothing_items 적재**~~ ✅ **완료 (2026-07-02)** — Validation shirt+bottom 16,216건을 패키지 DB에 적재(outfits 262,544건 보존).
    **빌드 순서 문제 해결됨**: `build_db.py`의 `dest.unlink()` 제거 → 세 빌더(`build_db`/`build_items`/`build_item_colors`)가 각자 `init_schema` 후 **자기 테이블만** 비우고 채움(order-independent, 임의 순서 실행 가능). 회귀 가드: `test_build_preserves_sibling_tables` ×2.
    ⚠️ 단, `CREATE TABLE IF NOT EXISTS`는 구스키마 파일에 컬럼을 추가하지 않음 — schema.py에 컬럼이 늘면 기존 DB 지우고 세 빌더 전부 재실행.
-3. **전체 데이터 적재** — 나머지 카테고리 라벨 다운로드+적재: outer(cardigan/coat/jacket/jumper), dress(onepiece). 카테고리 매핑: coat/jacket/jumper/cardigan은 데이터상 "상의"지만 우리 스키마는 **outer**로(build_items의 `GROUP_TO_CATEGORY`에서 group="top"만 top으로 가므로, outer 세분화는 subcategory로 판단하거나 매핑 보강 필요 — 확인할 것).
+3. ~~**전체 데이터 적재**~~ ✅ **완료 (2026-07-02)** — Validation 12종 전체 55,056건 적재(스킵 0): top 24,450(t-shirt/shirt/sweater/blouse/vest) · bottom 12,350(pants/skirt) · outer 12,356(jumper/jacket/coat/cardigan) · dress 5,900(dress/jumpsuit).
+   실측 결과: coat/jacket/jumper/cardigan은 zip 이름만 "상의"고 **type 은 이미 `01outer_*`** → 기존 매핑으로 자동 outer(보강 불필요). **onepiece 만 단일 토큰**(`03-1onepiece(dress)`)이라 `parse_type` 보강. 색 오타 `Orenge`→주황 흡수, `Mixed` 10건은 의도적 color=NULL.
+   VL 라벨 zip 12종은 `~/Downloads/008...`/Validation/02.라벨링데이터/ 에 보관(재빌드용). ⚠️ aihubshell 은 macOS+한글 파일명에서 병합 버그(0바이트) — curl 직접 다운로드 + 수동 병합으로 우회(API 키 `.env`의 `AIHUB_APIKEY`).
 4. **R2 이미지 업로드 + `--url-base`** — 별도 업로드 페이지 트랙과 별개로, DB 대표 이미지를 R2에 올려 `clothing_items.image_url`을 공개 URL로. (라이선스: 71501 상업/재배포 약관 확인 — image-input.md·features.md 게이트)
 5. **PR** `feat/clothing-items` → main.
 6. (옵션) `extract_color` → `recommend_bottoms` 체이닝은 둘 다 도구로 있어 LLM이 이어 호출 가능(별도 코드 불필요).
