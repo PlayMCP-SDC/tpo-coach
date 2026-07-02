@@ -1,13 +1,51 @@
-"""계절 하드 필터 — 코디(세트) 단위 배제 규칙을 SQL WHERE 조각으로.
+"""계절 규칙 단일 출처 — 결정 체인과 하드 필터 SQL 조각.
 
-한 부위라도 계절 금지 조건에 걸리면 코디 전체 제외. 그래서 '유지' 조건은 각
-배제 조건의 부정을 AND 로 결합한다. NULL/결측 값은 통과(제외하지 않음).
-규칙 근거·매핑표: docs/idea/weather_role.md
+resolve_season: 명시 파라미터 > 현재 월(KST) 로 계절을 항상 확정한다.
+season_where: 한 부위라도 계절 금지 조건에 걸리면 코디 전체 제외. 그래서
+'유지' 조건은 각 배제 조건의 부정을 AND 로 결합한다. NULL/결측 값은
+통과(제외하지 않음). 규칙 근거·매핑표: docs/idea/weather_role.md
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone, tzinfo
+
 SEASONS: frozenset[str] = frozenset({"봄가을", "여름", "겨울"})
+
+
+def _kst() -> tzinfo:
+    """Asia/Seoul. tzdata 미설치 환경이면 UTC+9 고정 오프셋 폴백."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo("Asia/Seoul")
+    except Exception:
+        return timezone(timedelta(hours=9))
+
+
+_KST = _kst()
+_SUMMER_MONTHS = frozenset({6, 7, 8})
+_WINTER_MONTHS = frozenset({11, 12, 1, 2})
+
+
+def _season_for_month(month: int) -> str:
+    if month in _SUMMER_MONTHS:
+        return "여름"
+    if month in _WINTER_MONTHS:
+        return "겨울"
+    return "봄가을"
+
+
+def resolve_season(explicit: str | None, now: datetime | None = None) -> str:
+    """계절 결정: 유효한 명시값 > 현재 월(KST) 기본값.
+
+    미지원 문자열은 무시하고 월 기본값으로 폴백한다. now 는 테스트 주입용.
+    """
+    if explicit in SEASONS:
+        return explicit
+    moment = now if now is not None else datetime.now(_KST)
+    return _season_for_month(moment.month)
+
 
 # 보온등급 컬럼(전 부위) / 소매기장 컬럼(하의 제외).
 _WARMTH_COLS = ("top_warmth", "bottom_warmth", "outer_warmth", "dress_warmth")
