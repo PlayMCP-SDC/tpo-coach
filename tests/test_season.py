@@ -136,11 +136,13 @@ def test_summer_score_values(db) -> None:
 
 def test_winter_score_values(db) -> None:
     e = _winter_score()
-    assert _score(db, e, top_length="롱") == 1.0
-    assert _score(db, e, top_length="노멀") == 0.5
-    assert _score(db, e, outer_length="롱", top_length="노멀") == 1.0  # MAX
-    assert _score(db, e, top_length="크롭") == 0.0
-    assert _score(db, e) == 0.0
+    assert _score(db, e, outer_category="코트") == 1.0            # 따뜻 아우터
+    assert _score(db, e, outer_category="점퍼", outer_warmth="따뜻") == 1.0
+    assert _score(db, e, outer_category="재킷") == 0.5            # 일반 아우터
+    assert _score(db, e, top_category="니트웨어") == 0.5
+    assert _score(db, e, top_warmth="따뜻") == 0.5
+    assert _score(db, e, dress_warmth="따뜻") == 0.5
+    assert _score(db, e) == 0.0                                   # 전부 결측
 
 
 def test_order_by_only_summer_winter() -> None:

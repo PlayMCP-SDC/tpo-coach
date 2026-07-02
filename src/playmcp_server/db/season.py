@@ -122,10 +122,14 @@ def _summer_score() -> str:
 
 
 def _winter_score() -> str:
-    """겨울 선호점수: 상의·아우터 기장 중 큰 값. 롱=1.0, 노멀=0.5, 그 외 0.0."""
-    top = "CASE top_length WHEN '롱' THEN 1.0 WHEN '노멀' THEN 0.5 ELSE 0.0 END"
-    outer = "CASE outer_length WHEN '롱' THEN 1.0 WHEN '노멀' THEN 0.5 ELSE 0.0 END"
-    return f"MAX({top}, {outer})"
+    """겨울 선호점수: 따뜻 아우터 1.0 > 일반 아우터·보온 상의·원피스 0.5."""
+    return (
+        "CASE WHEN outer_warmth = '따뜻' "
+        "OR outer_category IN ('코트','패딩') THEN 1.0 "
+        "WHEN outer_category IS NOT NULL OR top_warmth = '따뜻' "
+        "OR top_category IN ('니트웨어','후드티') "
+        "OR dress_warmth = '따뜻' THEN 0.5 ELSE 0.0 END"
+    )
 
 
 def season_order_by(season: str) -> tuple[str, list[float]]:
