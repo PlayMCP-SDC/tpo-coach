@@ -387,3 +387,18 @@ def test_outfit_maps_new_columns() -> None:
     assert o.top_sleeve == "반팔"
     assert o.top_material == "린넨"
     assert o.top_warmth == "시원"
+
+
+def test_get_repository_rejects_non_sqlite_file(tmp_path, monkeypatch) -> None:
+    # LFS 포인터/손상 다운로드를 첫 쿼리 전에 명확한 에러로 잡는다
+    from playmcp_server.db import repository
+
+    fake = tmp_path / "t.db"
+    fake.write_text("version https://git-lfs.github.com/spec/v1\n")
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(fake))
+    repository.reset_repository()
+    try:
+        with pytest.raises(ValueError, match="SQLite DB 가 아닙니다"):
+            repository.get_repository()
+    finally:
+        repository.reset_repository()
