@@ -49,9 +49,10 @@
 
 ## 2. 지금 해야 할 작업 (남은 것, 우선순위)
 
-1. **테스트 추가** — `recommend_bottoms`/`find_bottoms` 단위 테스트. clothing_items 픽스처(:memory: 시드) 필요. (repo DoD)
-2. **패키지 `data/clothing.db`에 clothing_items 적재** — 지금은 `/tmp` 검증만. 배포 서버에서 도구가 빈 결과 안 나오게 하려면 실제 DB에 넣어야 함.
-   ⚠️ **빌드 순서/통합 결정 필요**: 팀 `build_db.py`(outfits)가 DB 파일을 `unlink`(덮어씀) → clothing_items가 날아감. `build_items.py`는 clothing_items만 비우고 채움(outfits 보존). **두 빌더를 통합하거나 순서 규약을 정할 것.**
+1. ~~**테스트 추가**~~ ✅ **완료 (2026-07-02)** — `tests/test_bottoms.py`(도구, in-memory MCP 세션) + `tests/test_repository.py`(`find_bottoms`/`get_item`, :memory: 시드) + `tests/test_build_items.py`(빌더·정규화).
+2. ~~**패키지 `data/clothing.db`에 clothing_items 적재**~~ ✅ **완료 (2026-07-02)** — Validation shirt+bottom 16,216건을 패키지 DB에 적재(outfits 262,544건 보존).
+   **빌드 순서 문제 해결됨**: `build_db.py`의 `dest.unlink()` 제거 → 세 빌더(`build_db`/`build_items`/`build_item_colors`)가 각자 `init_schema` 후 **자기 테이블만** 비우고 채움(order-independent, 임의 순서 실행 가능). 회귀 가드: `test_build_preserves_sibling_tables` ×2.
+   ⚠️ 단, `CREATE TABLE IF NOT EXISTS`는 구스키마 파일에 컬럼을 추가하지 않음 — schema.py에 컬럼이 늘면 기존 DB 지우고 세 빌더 전부 재실행.
 3. **전체 데이터 적재** — 나머지 카테고리 라벨 다운로드+적재: outer(cardigan/coat/jacket/jumper), dress(onepiece). 카테고리 매핑: coat/jacket/jumper/cardigan은 데이터상 "상의"지만 우리 스키마는 **outer**로(build_items의 `GROUP_TO_CATEGORY`에서 group="top"만 top으로 가므로, outer 세분화는 subcategory로 판단하거나 매핑 보강 필요 — 확인할 것).
 4. **R2 이미지 업로드 + `--url-base`** — 별도 업로드 페이지 트랙과 별개로, DB 대표 이미지를 R2에 올려 `clothing_items.image_url`을 공개 URL로. (라이선스: 71501 상업/재배포 약관 확인 — image-input.md·features.md 게이트)
 5. **PR** `feat/clothing-items` → main.
