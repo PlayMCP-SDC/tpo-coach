@@ -125,6 +125,51 @@ def seasonal_db(tmp_path, monkeypatch):
     repository.reset_repository()
 
 
+@pytest.fixture
+def winter_db(tmp_path, monkeypatch):
+    """겨울 필터 통합 검증용 임시 DB.
+
+    겨울 적합 2건(k1 코트, k2 패딩) + '얇은 상의 한 장' 플랜트 2건(t1·t2).
+    """
+    db = tmp_path / "w.db"
+    conn = sqlite3.connect(db)
+    schema.init_schema(conn)
+    conn.executemany(
+        "INSERT INTO outfits (id,image_url,style,top_category,top_sleeve,"
+        "outer_category) VALUES (?,?,?,?,?,?)",
+        [
+            ("k1", "https://img/k1.jpg", "모던", "니트웨어", "긴팔", "코트"),
+            ("k2", "https://img/k2.jpg", "모던", "티셔츠", "긴팔", "패딩"),
+            ("t1", "https://img/t1.jpg", "모던", "티셔츠", "긴팔", None),
+            ("t2", "https://img/t2.jpg", "모던", "셔츠", "긴팔", None),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
+    repository.reset_repository()
+    yield
+    repository.reset_repository()
+
+
+@pytest.mark.asyncio
+async def test_winter_recommendation_has_no_thin_outfits(
+    winter_db, client_session
+) -> None:
+    # 겨울 추천엔 '얇은 상의 한 장' 코디가 0건, 부족하면 채우지 않고 안내
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_situation",
+            {"situation": "겨울 데이트", "styles": ["모던"],
+             "n": 5, "season": "겨울"},
+        )
+    text = res.content[0].text
+    for bad in ("t1", "t2"):
+        assert f"https://img/{bad}.jpg" not in text
+    assert text.count("![코디]") == 2
+    assert "2건뿐" in text
+
+
 @pytest.mark.asyncio
 async def test_summer_recommendation_has_no_offseason_items(
     seasonal_db, client_session
@@ -301,6 +346,9 @@ def test_sample_perf_on_real_db(monkeypatch) -> None:
         t1 = time.perf_counter()
         out_summer = repo.sample_outfits(style="스트리트", n=3, season="여름")
         elapsed_summer = time.perf_counter() - t1
+        t2 = time.perf_counter()
+        out_winter = repo.sample_outfits(style="스트리트", n=3, season="겨울")
+        elapsed_winter = time.perf_counter() - t2
     finally:
         repository.reset_repository()
     assert len(out) == 3
@@ -308,6 +356,10 @@ def test_sample_perf_on_real_db(monkeypatch) -> None:
     assert len(out_summer) == 3
     assert elapsed_summer < 1.0, (
         f"여름 필터 sample 너무 느림: {elapsed_summer:.3f}s (p99 3s 위험)"
+    )
+    assert len(out_winter) == 3
+    assert elapsed_winter < 1.0, (
+        f"겨울 필터 sample 너무 느림: {elapsed_winter:.3f}s (p99 3s 위험)"
     )
 
 

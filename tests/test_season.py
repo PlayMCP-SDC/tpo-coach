@@ -76,15 +76,36 @@ def test_winter_excludes_cool_sleeveless_mini_bratop(db) -> None:
     _insert(db, "bra", top_category="브라탑")          # 브라탑 → 탈락
     _insert(db, "midi", bottom_length="미디")          # (v2) 미디 하의 → 탈락
     _insert(db, "knee", dress_length="니렝스")         # (v2) 니렝스 원피스 → 탈락
-    _insert(db, "maxi", bottom_length="맥시")          # 맥시 하의 → 통과
+    _insert(db, "maxi", bottom_length="맥시")          # (v3) 보온 근거 없음 → 탈락
     db.commit()
-    assert _kept(db, "겨울") == {"ok", "maxi"}
+    assert _kept(db, "겨울") == {"ok"}
 
 
-def test_springfall_only_excludes_padding(db) -> None:
-    _insert(db, "wool", outer_warmth="따뜻", outer_category="코트")  # 통과
-    _insert(db, "linen", top_warmth="시원")            # 통과
-    _insert(db, "pad", outer_category="패딩")          # 패딩만 탈락
+def test_winter_requires_outer_or_warm_layer(db) -> None:
+    # (v3) 포함형: 아우터 또는 보온 상의·원피스가 있어야 겨울 통과
+    _insert(db, "outer", outer_category="재킷")        # 아우터 → 통과
+    _insert(db, "warmtop", top_warmth="따뜻")          # 보온 소재 상의 → 통과
+    _insert(db, "knit", top_category="니트웨어")       # 니트 → 통과
+    _insert(db, "hood", top_category="후드티")         # 후드 → 통과
+    _insert(db, "warmdress", dress_warmth="따뜻")      # 보온 원피스 → 통과
+    _insert(db, "thin", top_category="티셔츠", top_sleeve="긴팔")  # 얇은 한 장 → 탈락
+    _insert(db, "empty")                               # 전부 결측 → 탈락
+    db.commit()
+    assert _kept(db, "겨울") == {
+        "outer", "warmtop", "knit", "hood", "warmdress"
+    }
+
+
+def test_springfall_excludes_padding_fur_mustang(db) -> None:
+    _insert(db, "wool", outer_warmth="따뜻", outer_category="코트",
+            outer_material="울/캐시미어")                            # 통과
+    _insert(db, "linen", top_warmth="시원")                          # 통과
+    _insert(db, "pad", outer_category="패딩")                        # 패딩 → 탈락
+    _insert(db, "fur", outer_category="코트", outer_material="퍼")   # 퍼 → 탈락
+    _insert(db, "must", outer_category="점퍼",
+            outer_material="무스탕")                                 # 무스탕 → 탈락
+    _insert(db, "multi", outer_category="코트",
+            outer_material="벨벳,퍼")                                # 다중값 → 탈락
     db.commit()
     assert _kept(db, "봄가을") == {"wool", "linen"}
 
@@ -121,11 +142,13 @@ def test_summer_score_values(db) -> None:
 
 def test_winter_score_values(db) -> None:
     e = _winter_score()
-    assert _score(db, e, top_length="롱") == 1.0
-    assert _score(db, e, top_length="노멀") == 0.5
-    assert _score(db, e, outer_length="롱", top_length="노멀") == 1.0  # MAX
-    assert _score(db, e, top_length="크롭") == 0.0
-    assert _score(db, e) == 0.0
+    assert _score(db, e, outer_category="코트") == 1.0            # 따뜻 아우터
+    assert _score(db, e, outer_category="점퍼", outer_warmth="따뜻") == 1.0
+    assert _score(db, e, outer_category="재킷") == 0.5            # 일반 아우터
+    assert _score(db, e, top_category="니트웨어") == 0.5
+    assert _score(db, e, top_warmth="따뜻") == 0.5
+    assert _score(db, e, dress_warmth="따뜻") == 0.5
+    assert _score(db, e) == 0.0                                   # 전부 결측
 
 
 def test_order_by_only_summer_winter() -> None:

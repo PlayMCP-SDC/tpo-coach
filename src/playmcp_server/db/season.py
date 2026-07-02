@@ -2,8 +2,10 @@
 
 resolve_season: 명시 파라미터 > 현재 월(KST) 로 계절을 항상 확정한다.
 season_where: 한 부위라도 계절 금지 조건에 걸리면 코디 전체 제외. 그래서
-'유지' 조건은 각 배제 조건의 부정을 AND 로 결합한다. NULL/결측 값은
-통과(제외하지 않음). 규칙 근거·매핑표: docs/idea/weather_role.md
+'유지' 조건은 각 배제 조건의 부정을 AND 로 결합한다. 배제형 규칙에서
+NULL/결측 값은 통과(제외하지 않음). 예외: 겨울의 포함형 조건은 양성
+근거(아우터 또는 보온 상의·원피스)를 요구한다 — 관련 라벨이 전부 결측인
+코디는 겨울 부적합으로 취급. 규칙 근거·매핑표: docs/idea/weather_role.md
 """
 
 from __future__ import annotations
@@ -90,8 +92,20 @@ def season_where(season: str) -> tuple[str, list[str]]:
         add(_not_in("bottom_length", ("미니", "미디", "니렝스")))
         add(_not_in("dress_length", ("미니", "미디", "니렝스")))
         add(_ne("top_category", "브라탑"))
+        # (v3) 포함형: 아우터 또는 보온 상의·원피스 필수 — 양성 근거 요구.
+        clauses.append(
+            "(outer_category IS NOT NULL OR top_warmth = '따뜻' "
+            "OR top_category IN ('니트웨어','후드티') "
+            "OR dress_warmth = '따뜻')"
+        )
     elif season == "봄가을":
         add(_ne("outer_category", "패딩"))
+        # (v3) 퍼·무스탕 아우터 제외 — 소재는 쉼표 결합 다중값이라 LIKE 매칭.
+        # 통제 어휘 25종 중 '퍼'/'무스탕'을 부분 문자열로 갖는 다른 소재 없음.
+        clauses.append(
+            "(outer_material IS NULL OR (outer_material NOT LIKE '%퍼%' "
+            "AND outer_material NOT LIKE '%무스탕%'))"
+        )
     else:
         return "", []
     return " AND ".join(clauses), params
@@ -114,10 +128,14 @@ def _summer_score() -> str:
 
 
 def _winter_score() -> str:
-    """겨울 선호점수: 상의·아우터 기장 중 큰 값. 롱=1.0, 노멀=0.5, 그 외 0.0."""
-    top = "CASE top_length WHEN '롱' THEN 1.0 WHEN '노멀' THEN 0.5 ELSE 0.0 END"
-    outer = "CASE outer_length WHEN '롱' THEN 1.0 WHEN '노멀' THEN 0.5 ELSE 0.0 END"
-    return f"MAX({top}, {outer})"
+    """겨울 선호점수: 따뜻 아우터 1.0 > 일반 아우터·보온 상의·원피스 0.5."""
+    return (
+        "CASE WHEN outer_warmth = '따뜻' "
+        "OR outer_category IN ('코트','패딩') THEN 1.0 "
+        "WHEN outer_category IS NOT NULL OR top_warmth = '따뜻' "
+        "OR top_category IN ('니트웨어','후드티') "
+        "OR dress_warmth = '따뜻' THEN 0.5 ELSE 0.0 END"
+    )
 
 
 def season_order_by(season: str) -> tuple[str, list[float]]:
