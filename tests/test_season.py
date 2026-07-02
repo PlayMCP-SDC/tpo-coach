@@ -76,9 +76,24 @@ def test_winter_excludes_cool_sleeveless_mini_bratop(db) -> None:
     _insert(db, "bra", top_category="브라탑")          # 브라탑 → 탈락
     _insert(db, "midi", bottom_length="미디")          # (v2) 미디 하의 → 탈락
     _insert(db, "knee", dress_length="니렝스")         # (v2) 니렝스 원피스 → 탈락
-    _insert(db, "maxi", bottom_length="맥시")          # 맥시 하의 → 통과
+    _insert(db, "maxi", bottom_length="맥시")          # (v3) 보온 근거 없음 → 탈락
     db.commit()
-    assert _kept(db, "겨울") == {"ok", "maxi"}
+    assert _kept(db, "겨울") == {"ok"}
+
+
+def test_winter_requires_outer_or_warm_layer(db) -> None:
+    # (v3) 포함형: 아우터 또는 보온 상의·원피스가 있어야 겨울 통과
+    _insert(db, "outer", outer_category="재킷")        # 아우터 → 통과
+    _insert(db, "warmtop", top_warmth="따뜻")          # 보온 소재 상의 → 통과
+    _insert(db, "knit", top_category="니트웨어")       # 니트 → 통과
+    _insert(db, "hood", top_category="후드티")         # 후드 → 통과
+    _insert(db, "warmdress", dress_warmth="따뜻")      # 보온 원피스 → 통과
+    _insert(db, "thin", top_category="티셔츠", top_sleeve="긴팔")  # 얇은 한 장 → 탈락
+    _insert(db, "empty")                               # 전부 결측 → 탈락
+    db.commit()
+    assert _kept(db, "겨울") == {
+        "outer", "warmtop", "knit", "hood", "warmdress"
+    }
 
 
 def test_springfall_only_excludes_padding(db) -> None:
