@@ -201,10 +201,15 @@ def _db_path() -> Path:
     return Path(os.environ.get("CLOTHING_DB_PATH", str(_DEFAULT_DB)))
 
 
+# SQLite 파일 헤더 매직 (16바이트 헤더 중 앞 15바이트).
+_SQLITE_MAGIC = b"SQLite format 3"
+
+
 def get_repository() -> SQLiteOutfitRepository:
     """프로세스 단위 read-only 저장소 싱글턴을 돌려준다.
 
-    DB 파일이 없으면 즉시 실패한다(fail-fast).
+    DB 파일이 없거나 SQLite 파일이 아니면 즉시 실패한다(fail-fast).
+    후자는 LFS 포인터·손상 다운로드를 첫 쿼리 전에 명확히 잡기 위함.
     """
     global _repo
     if _repo is None:
@@ -212,7 +217,16 @@ def get_repository() -> SQLiteOutfitRepository:
         if not path.exists():
             raise FileNotFoundError(
                 f"outfits DB 가 없습니다: {path}. "
+                "`python -m playmcp_server.db.fetch_db` 로 내려받거나 "
                 "`python -m playmcp_server.db.build_db --src ...` 로 생성하세요."
+            )
+        with path.open("rb") as f:
+            magic = f.read(len(_SQLITE_MAGIC))
+        if magic != _SQLITE_MAGIC:
+            raise ValueError(
+                f"SQLite DB 가 아닙니다: {path} — LFS 포인터나 손상 다운로드일 "
+                "수 있습니다. `python -m playmcp_server.db.fetch_db` 로 다시 "
+                "내려받으세요."
             )
         conn = sqlite3.connect(
             f"file:{path}?mode=ro&immutable=1",

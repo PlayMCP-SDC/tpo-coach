@@ -43,6 +43,8 @@
 
 ## 배포 체크리스트
 
+- [ ] outfits DB 는 git 에 없다 — 로컬/컨테이너 모두 `python -m playmcp_server.db.fetch_db` 로 내려받는다 (R2 배포, 매니페스트 `src/playmcp_server/data/db_manifest.json`). DB 를 갱신했으면 `uv run --extra upload python scripts/upload_db.py` 로 올리고 매니페스트만 커밋.
+
 - [ ] 버전 올릴 때 **`pyproject.toml` 의 `version` 과 `server.json` 의 `version` 을 동시에 수정**
       (두 값은 항상 일치해야 한다). `src/playmcp_server/__init__.py` 의 `__version__` 도 맞춘다.
 - [ ] `uv run ruff check .` 통과
