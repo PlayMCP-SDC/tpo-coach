@@ -27,6 +27,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from playmcp_server.db import schema
 from playmcp_server.tools.color import extract_colors
 
 logger = logging.getLogger("playmcp_server.db.build_item_colors")
@@ -104,6 +105,7 @@ def build(
     done = missing = 0
     buf: list[tuple] = []
     try:
+        schema.init_schema(conn)  # 스키마 없어도 단독 실행 가능(멱등)
         for fp in iter_labels([Path(d) for d in labeldirs]):
             if limit and done >= limit:
                 break

@@ -114,6 +114,58 @@ def test_build_skips_missing_style(tmp_path) -> None:
     assert loaded == 0 and skipped == 1
 
 
+def test_build_preserves_sibling_tables(tmp_path) -> None:
+    """build_db 는 outfits 만 재적재하고, 같은 파일의 clothing_items·item_colors
+    (다른 빌더 소유)는 보존한다.
+
+    (예전엔 dest.unlink() 로 파일을 통째로 지워 build_items/build_item_colors
+    결과가 날아갔다 — 회귀 가드.)
+    """
+    from playmcp_server.db import schema
+
+    dest = tmp_path / "out.db"
+    conn = sqlite3.connect(dest)
+    schema.init_schema(conn)
+    conn.execute(
+        "INSERT INTO clothing_items (id,name,category,gender) "
+        "VALUES ('x','n','bottom','남성')"
+    )
+    conn.execute(
+        "INSERT INTO item_colors (item_id,rank,hex,name,ratio) "
+        "VALUES ('x',1,'#000000','검정',1.0)"
+    )
+    conn.commit()
+    conn.close()
+
+    root = tmp_path / "labels"
+    _write(root, "모던", 1)
+    build_db.build(root, dest)  # outfits 빌드 — sibling 테이블은 살아있어야 함
+
+    conn = sqlite3.connect(dest)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM outfits").fetchone()[0] == 1
+        assert (
+            conn.execute("SELECT COUNT(*) FROM clothing_items").fetchone()[0] == 1
+        )
+        assert conn.execute("SELECT COUNT(*) FROM item_colors").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_build_reload_replaces_outfits(tmp_path) -> None:
+    """같은 파일에 두 번 빌드해도 outfits 가 누적되지 않고 교체된다(멱등)."""
+    root = tmp_path / "labels"
+    _write(root, "모던", 1)
+    dest = tmp_path / "out.db"
+    build_db.build(root, dest)
+    build_db.build(root, dest)  # 재빌드
+    conn = sqlite3.connect(dest)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM outfits").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
 def test_build_strict_raises(tmp_path) -> None:
     root = tmp_path / "labels"
     d = root / "모던"
