@@ -33,6 +33,8 @@ playmcp-server = "playmcp_server.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/playmcp_server"]
+# DB 는 R2 배포 — 패키지에 동봉하지 않는다 (fetch_db 로 내려받음).
+exclude = ["src/playmcp_server/data/clothing.db"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

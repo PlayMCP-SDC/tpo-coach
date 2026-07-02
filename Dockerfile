@@ -12,6 +12,9 @@ COPY src/ ./src/
 # 패키지 설치
 RUN uv pip install --system -e .
 
+# outfits DB 는 git 에 없다 — R2 에서 내려받아 검증·설치 (매니페스트 기준).
+RUN python -m playmcp_server.db.fetch_db
+
 # Streamable HTTP + Stateless 모드로 기동 (PlayMCP in KC 요구사항)
 ENV MCP_TRANSPORT=streamable-http \
     HOST=0.0.0.0 \
