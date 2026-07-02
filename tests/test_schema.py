@@ -59,3 +59,17 @@ def test_schema_has_is_complete_column() -> None:
     cols = {r[1]: r[2] for r in conn.execute("PRAGMA table_info(outfits)")}
     assert "is_complete" in cols
     assert cols["is_complete"] == "INTEGER"
+
+
+def test_schema_has_fit_columns_and_indexes() -> None:
+    conn = sqlite3.connect(":memory:")
+    schema.init_schema(conn)
+    cols = {r[1]: r[2] for r in conn.execute("PRAGMA table_info(outfits)")}
+    for c in ("summer_fit", "winter_fit", "springfall_fit"):
+        assert cols.get(c) == "INTEGER", f"컬럼 누락/타입 오류: {c}"
+    idx = {
+        r[0]
+        for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")
+    }
+    for c in ("summer_fit", "winter_fit", "springfall_fit"):
+        assert f"idx_outfits_{c}" in idx, f"인덱스 누락: idx_outfits_{c}"

@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS outfits (
 
     is_complete INTEGER,            -- 완성 코디 여부(원피스 or 상의+하의)
 
+    -- 계절 적합(파생): 0 부적합 / 1 적합·1군 / 2 적합·2군. NULL = 미파생.
+    -- 규칙·값 의미: db/season_fit.py
+    summer_fit     INTEGER,
+    winter_fit     INTEGER,
+    springfall_fit INTEGER,
+
     created_at  TEXT,               -- 파일 생성일자(JSON)
     updated_at  TEXT,               -- 마지막 변경 시각
     deleted_at  TEXT                -- soft delete (NULL = 활성)
@@ -39,6 +45,12 @@ CREATE INDEX IF NOT EXISTS idx_outfits_style
   ON outfits(style) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_outfits_substyle
   ON outfits(substyle) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_outfits_summer_fit
+  ON outfits(style, summer_fit) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_outfits_winter_fit
+  ON outfits(style, winter_fit) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_outfits_springfall_fit
+  ON outfits(style, springfall_fit) WHERE deleted_at IS NULL;
 """
 
 
