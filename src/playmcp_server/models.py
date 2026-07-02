@@ -35,3 +35,27 @@ class Outfit:
     created_at: str | None = None
     updated_at: str | None = None
     deleted_at: str | None = None
+
+
+@dataclass(frozen=True)
+class ClothingItem:
+    """개별 의류 한 점 (AI-Hub 71501). 없는 값은 None."""
+
+    id: str
+    name: str
+    category: str
+    gender: str
+    subcategory: str | None = None
+    color: str | None = None
+    colors: str | None = None
+    label_color: str | None = None
+    season: str | None = None
+    shot: str | None = None
+    image_url: str | None = None
+    src_path: str | None = None
+    width: int | None = None
+    height: int | None = None
+    source: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    deleted_at: str | None = None

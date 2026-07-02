@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from itertools import zip_longest
 from pathlib import Path
 from typing import Protocol
 
 from playmcp_server.db.season import season_order_by, season_where
-from playmcp_server.models import Outfit
+from playmcp_server.models import ClothingItem, Outfit
 
 
 class OutfitRepository(Protocol):
@@ -66,12 +67,60 @@ def _outfit(row: sqlite3.Row) -> Outfit:
     )
 
 
+def _item(row: sqlite3.Row) -> ClothingItem:
+    return ClothingItem(
+        id=row["id"], name=row["name"], category=row["category"],
+        gender=row["gender"], subcategory=row["subcategory"],
+        color=row["color"], colors=row["colors"], label_color=row["label_color"],
+        season=row["season"], shot=row["shot"], image_url=row["image_url"],
+        src_path=row["src_path"], width=row["width"], height=row["height"],
+        source=row["source"], created_at=row["created_at"],
+        updated_at=row["updated_at"], deleted_at=row["deleted_at"],
+    )
+
+
 class SQLiteOutfitRepository:
-    """SQLite 기반 구현. 주어진 연결을 그대로 쓴다."""
+    """SQLite 기반 구현. 주어진 연결을 그대로 쓴다 (outfits + clothing_items)."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         conn.row_factory = sqlite3.Row
         self._conn = conn
+
+    def get_item(self, item_id: str) -> ClothingItem | None:
+        row = self._conn.execute(
+            "SELECT * FROM clothing_items WHERE id = ? AND deleted_at IS NULL",
+            (item_id,),
+        ).fetchone()
+        return _item(row) if row else None
+
+    def find_bottoms(
+        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+    ) -> list[ClothingItem]:
+        """색 목록에 맞는 하의를 색별 라운드로빈으로 반환(다양성 확보).
+
+        colors 순서대로 색당 무작위 표본을 뽑아 인터리브한다 → 한 색이 독점하지
+        않고 여러 색이 골고루 섞인다. gender 는 '남성'|'여성' 일 때만 필터('공용' 포함).
+        """
+        if not colors or limit <= 0:
+            return []
+        pools: list[list[ClothingItem]] = []
+        for c in colors:
+            where = ["category = 'bottom'", "deleted_at IS NULL", "color = ?"]
+            params: list[object] = [c]
+            if gender in ("남성", "여성"):
+                where.append("gender IN (?, '공용')")
+                params.append(gender)
+            sql = (
+                "SELECT * FROM clothing_items WHERE "
+                + " AND ".join(where)
+                + " ORDER BY RANDOM() LIMIT ?"
+            )
+            params.append(limit)
+            pools.append([_item(r) for r in self._conn.execute(sql, params)])
+        out: list[ClothingItem] = [
+            it for grp in zip_longest(*pools) for it in grp if it is not None
+        ]
+        return out[:limit]
 
     def get_outfit(self, outfit_id: str) -> Outfit | None:
         row = self._conn.execute(

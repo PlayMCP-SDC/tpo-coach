@@ -200,16 +200,17 @@ def build(
     strict: bool = False,
     batch: int = 1000,
 ) -> tuple[int, int, int]:
-    """root 의 라벨링 JSON 을 검증·적재해 dest DB 를 만든다(기존 파일 덮어씀).
+    """root 의 라벨링 JSON 을 검증·적재해 dest DB 의 outfits 를 재적재한다.
 
+    outfits 만 비우고 다시 채운다(멱등). 같은 DB 파일의 clothing_items·item_colors
+    (build_items·build_item_colors 소유)는 건드리지 않으므로 세 빌더는 임의 순서로
+    실행해도 서로를 덮어쓰지 않는다.
     url_base: 버킷 공개 base URL. image_url = "{url_base}/{id}.jpg".
     전체 라벨 시그니처가 같은 컷은 1개만 적재한다(첫 등장이 대표).
     Returns: (적재 수, 스킵 수, 중복제거 수). strict=True 면 첫 오류에서 중단.
     """
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists():
-        dest.unlink()
 
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     loaded = skipped = deduped = 0
@@ -217,6 +218,10 @@ def build(
     conn = sqlite3.connect(dest)
     try:
         schema.init_schema(conn)
+        # outfits 만 재적재; 다른 테이블 보존. 주의: CREATE TABLE IF NOT EXISTS 는
+        # 구스키마 파일에 컬럼을 추가하지 않는다 — schema.py 에 컬럼이 늘면
+        # 기존 clothing.db 는 지우고 세 빌더를 전부 다시 돌릴 것(INSERT 가 즉시 실패함).
+        conn.execute("DELETE FROM outfits")
         buf: list[dict] = []
         for fp in iter_json_files(root):
             try:
