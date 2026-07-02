@@ -57,7 +57,10 @@
 3. ~~**전체 데이터 적재**~~ ✅ **완료 (2026-07-02)** — Validation 12종 전체 55,056건 적재(스킵 0): top 24,450(t-shirt/shirt/sweater/blouse/vest) · bottom 12,350(pants/skirt) · outer 12,356(jumper/jacket/coat/cardigan) · dress 5,900(dress/jumpsuit).
    실측 결과: coat/jacket/jumper/cardigan은 zip 이름만 "상의"고 **type 은 이미 `01outer_*`** → 기존 매핑으로 자동 outer(보강 불필요). **onepiece 만 단일 토큰**(`03-1onepiece(dress)`)이라 `parse_type` 보강. 색 오타 `Orenge`→주황 흡수, `Mixed` 10건은 의도적 color=NULL.
    VL 라벨 zip 12종은 `~/Downloads/008...`/Validation/02.라벨링데이터/ 에 보관(재빌드용). ⚠️ aihubshell 은 macOS+한글 파일명에서 병합 버그(0바이트) — curl 직접 다운로드 + 수동 병합으로 우회(API 키 `.env`의 `AIHUB_APIKEY`).
-4. **R2 이미지 업로드 + `--url-base`** — 별도 업로드 페이지 트랙과 별개로, DB 대표 이미지를 R2에 올려 `clothing_items.image_url`을 공개 URL로. (라이선스: 71501 상업/재배포 약관 확인 — image-input.md·features.md 게이트)
+4. ~~**R2 이미지 업로드 + `--url-base`**~~ ⛔ **라이선스 게이트 실패 (2026-07-02) — 진행 금지**
+   AI-Hub 이용정책([usagepolicy](https://aihub.or.kr/intrcn/guid/usagepolicy.do)) 실측: ① "승인을 받지 않은 다른 법인·단체·개인에게 **열람하게 하거나** 제공·양도·대여·판매 금지" — 공개 버킷 = 열람 제공. ② "인공지능 학습모델의 **학습용으로만** 사용". ③ 위반 시 이용 중지·환수·폐기 요구 가능.
+   → **원본 이미지 공개 호스팅 불가.** §0의 "파생(색·메타데이터)만 저장" 경로가 최종 확정. 도구는 텍스트 추천으로 동작(이미지 없음). `clothing_items.image_url` 은 객체 키로 유지(도구는 http 시작일 때만 이미지 표시라 무해).
+   ⚠️ **팀 공유 필요**: outfits(K-Fashion, dataSetSn=51) 이미지 262,544장이 이미 공개 R2(`pub-15ec...r2.dev`)에 호스팅 중 — 동일 정책 위반 소지. 팀 차원 결정 필요(비공개 전환 / NIA 협의 / 유지 리스크 감수). tpo-clothing 버킷의 테스트 객체 `items/4193.jpg`(71501 원본 1장)도 삭제 권장.
 5. **PR** `feat/clothing-items` → main.
 6. (옵션) `extract_color` → `recommend_bottoms` 체이닝은 둘 다 도구로 있어 LLM이 이어 호출 가능(별도 코드 불필요).
 
