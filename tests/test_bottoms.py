@@ -1,0 +1,110 @@
+"""recommend_bottoms 도구 동작 검증 (in-memory MCP 세션)."""
+
+import sqlite3
+
+import pytest
+
+from playmcp_server.db import repository, schema
+from playmcp_server.db.color_rules import NAMED_COLORS
+
+_ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
+
+
+def _seed(db, rows) -> None:
+    conn = sqlite3.connect(db)
+    schema.init_schema(conn)
+    conn.executemany(
+        f"INSERT INTO clothing_items ({_ICOLS}) VALUES (?,?,?,?,?,?,?)", rows
+    )
+    conn.commit()
+    conn.close()
+
+
+@pytest.fixture
+def bottoms_db(tmp_path, monkeypatch):
+    """파랑 상의의 어울림 색(검정·파랑·주황) 하의를 각 1점씩 담은 임시 DB."""
+    db = tmp_path / "items.db"
+    _seed(
+        db,
+        [
+            ("t1", "n", "top", "남성", "파랑", "셔츠", None),  # 상의 — 안 나와야 함
+            ("bk", "n", "bottom", "남성", "검정", "팬츠", None),  # 무채색
+            ("bl", "n", "bottom", "여성", "파랑", "청바지", None),  # 톤온톤
+            ("og", "n", "bottom", "공용", "주황", "팬츠", None),  # 보색
+        ],
+    )
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
+    repository.reset_repository()
+    yield
+    repository.reset_repository()
+
+
+@pytest.fixture
+def empty_bottoms_db(tmp_path, monkeypatch):
+    """하의가 하나도 없는 DB (no-match 경로용)."""
+    db = tmp_path / "items.db"
+    _seed(db, [("t1", "n", "top", "남성", "파랑", "셔츠", None)])
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
+    repository.reset_repository()
+    yield
+    repository.reset_repository()
+
+
+@pytest.mark.asyncio
+async def test_recommend_lists_harmonized_bottoms(bottoms_db, client_session) -> None:
+    async with client_session() as client:
+        res = await client.call_tool("recommend_bottoms", {"top_color": "파랑", "n": 3})
+    text = res.content[0].text
+    assert "**파랑** 상의에 어울리는 하의 추천" in text
+    # 검정(무채색)·파랑(톤온톤)·주황(보색) 하의가 모두 추천돼야 함
+    assert "검정" in text and "파랑" in text and "주황" in text
+    assert "무채색" in text and "톤온톤" in text and "보색" in text
+
+
+@pytest.mark.asyncio
+async def test_recommend_unknown_color_guides(bottoms_db, client_session) -> None:
+    async with client_session() as client:
+        res = await client.call_tool("recommend_bottoms", {"top_color": "마젠타"})
+    text = res.content[0].text
+    assert "알 수 없는 색" in text
+    assert "파랑" in text  # 가능한 색 목록 안내
+
+
+@pytest.mark.asyncio
+async def test_recommend_no_match_message(empty_bottoms_db, client_session) -> None:
+    async with client_session() as client:
+        res = await client.call_tool("recommend_bottoms", {"top_color": "파랑"})
+    text = res.content[0].text
+    assert "어울리는 하의를 찾지 못했습니다" in text
+
+
+@pytest.mark.asyncio
+async def test_recommend_gender_filter(bottoms_db, client_session) -> None:
+    # '여성' → 여성(파랑) + 공용(주황) 만, 남성 전용 검정 하의는 제외
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_bottoms", {"top_color": "파랑", "gender": "여성", "n": 5}
+        )
+    text = res.content[0].text
+    assert "파랑" in text and "주황" in text
+    assert "검정" not in text
+
+
+@pytest.mark.asyncio
+async def test_recommend_bottoms_honest_annotations(client_session) -> None:
+    async with client_session() as client:
+        tools = (await client.list_tools()).tools
+    anno = next(t for t in tools if t.name == "recommend_bottoms").annotations
+    assert anno.readOnlyHint is True
+    assert anno.destructiveHint is False
+    assert anno.openWorldHint is False
+    assert anno.idempotentHint is False  # 무작위 표본 — 매 호출 결과 다름
+
+
+@pytest.mark.asyncio
+async def test_recommend_bottoms_schema_advertises_color_enum(client_session) -> None:
+    async with client_session() as client:
+        tools = (await client.list_tools()).tools
+    tool = next(t for t in tools if t.name == "recommend_bottoms")
+    enum = tool.inputSchema["properties"]["top_color"].get("enum", [])
+    assert set(enum) == set(NAMED_COLORS)
