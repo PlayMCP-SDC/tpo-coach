@@ -2,8 +2,10 @@
 
 resolve_season: 명시 파라미터 > 현재 월(KST) 로 계절을 항상 확정한다.
 season_where: 한 부위라도 계절 금지 조건에 걸리면 코디 전체 제외. 그래서
-'유지' 조건은 각 배제 조건의 부정을 AND 로 결합한다. NULL/결측 값은
-통과(제외하지 않음). 규칙 근거·매핑표: docs/idea/weather_role.md
+'유지' 조건은 각 배제 조건의 부정을 AND 로 결합한다. 배제형 규칙에서
+NULL/결측 값은 통과(제외하지 않음). 예외: 겨울의 포함형 조건은 양성
+근거(아우터 또는 보온 상의·원피스)를 요구한다 — 관련 라벨이 전부 결측인
+코디는 겨울 부적합으로 취급. 규칙 근거·매핑표: docs/idea/weather_role.md
 """
 
 from __future__ import annotations
@@ -90,6 +92,12 @@ def season_where(season: str) -> tuple[str, list[str]]:
         add(_not_in("bottom_length", ("미니", "미디", "니렝스")))
         add(_not_in("dress_length", ("미니", "미디", "니렝스")))
         add(_ne("top_category", "브라탑"))
+        # (v3) 포함형: 아우터 또는 보온 상의·원피스 필수 — 양성 근거 요구.
+        clauses.append(
+            "(outer_category IS NOT NULL OR top_warmth = '따뜻' "
+            "OR top_category IN ('니트웨어','후드티') "
+            "OR dress_warmth = '따뜻')"
+        )
     elif season == "봄가을":
         add(_ne("outer_category", "패딩"))
     else:
