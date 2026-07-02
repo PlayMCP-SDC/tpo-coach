@@ -97,6 +97,70 @@ def test_recommend_all_invalid_returns_guidance(small_db) -> None:
     assert "스트리트" in out
 
 
+@pytest.fixture
+def seasonal_db(tmp_path, monkeypatch):
+    """계절 라벨이 있는 임시 DB — 여름 필터 통합 검증용.
+
+    여름 적합 2건(s1·s2) + 부적합 3건(w1 긴팔, w2 니트웨어, w3 아우터).
+    """
+    db = tmp_path / "s.db"
+    conn = sqlite3.connect(db)
+    schema.init_schema(conn)
+    conn.executemany(
+        "INSERT INTO outfits (id,image_url,style,top_category,top_sleeve,"
+        "outer_category,top_warmth) VALUES (?,?,?,?,?,?,?)",
+        [
+            ("s1", "https://img/s1.jpg", "모던", "티셔츠", "반팔", None, "시원"),
+            ("s2", "https://img/s2.jpg", "모던", "블라우스", "민소매", None, None),
+            ("w1", "https://img/w1.jpg", "모던", "티셔츠", "긴팔", None, None),
+            ("w2", "https://img/w2.jpg", "모던", "니트웨어", "반팔", None, None),
+            ("w3", "https://img/w3.jpg", "모던", "티셔츠", "반팔", "가디건", None),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
+    repository.reset_repository()
+    yield
+    repository.reset_repository()
+
+
+@pytest.mark.asyncio
+async def test_summer_recommendation_has_no_offseason_items(
+    seasonal_db, client_session
+) -> None:
+    # 여름 추천엔 긴팔·니트·아우터가 0건, 부족하면 채우지 않고 안내
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_situation",
+            {"situation": "여름 휴가", "styles": ["모던"],
+             "n": 5, "season": "여름"},
+        )
+    text = res.content[0].text
+    for bad in ("w1", "w2", "w3"):
+        assert f"https://img/{bad}.jpg" not in text
+    assert text.count("![코디]") == 2
+    assert "2건뿐" in text
+
+
+@pytest.mark.asyncio
+async def test_by_style_defaults_to_resolved_season(
+    seasonal_db, client_session, monkeypatch
+) -> None:
+    # by_style 에서 season 생략 → 서버가 확정한 계절로 필터된다
+    from playmcp_server.tools import recommend as rec
+
+    monkeypatch.setattr(rec, "resolve_season", lambda s, now=None: "여름")
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_style", {"style": "모던", "n": 5}
+        )
+    text = res.content[0].text
+    for bad in ("w1", "w2", "w3"):
+        assert f"https://img/{bad}.jpg" not in text
+    assert text.count("![코디]") == 2
+
+
 @pytest.mark.asyncio
 async def test_by_style_returns_only_that_style(small_db, client_session) -> None:
     async with client_session() as client:
@@ -234,10 +298,17 @@ def test_sample_perf_on_real_db(monkeypatch) -> None:
         t0 = time.perf_counter()
         out = repo.sample_outfits(style="스트리트", n=3)
         elapsed = time.perf_counter() - t0
+        t1 = time.perf_counter()
+        out_summer = repo.sample_outfits(style="스트리트", n=3, season="여름")
+        elapsed_summer = time.perf_counter() - t1
     finally:
         repository.reset_repository()
     assert len(out) == 3
     assert elapsed < 1.0, f"sample 너무 느림: {elapsed:.3f}s (p99 3s 위험)"
+    assert len(out_summer) == 3
+    assert elapsed_summer < 1.0, (
+        f"여름 필터 sample 너무 느림: {elapsed_summer:.3f}s (p99 3s 위험)"
+    )
 
 
 def test_normalize_styles_dedup_order_filter() -> None:
