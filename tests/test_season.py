@@ -96,10 +96,16 @@ def test_winter_requires_outer_or_warm_layer(db) -> None:
     }
 
 
-def test_springfall_only_excludes_padding(db) -> None:
-    _insert(db, "wool", outer_warmth="따뜻", outer_category="코트")  # 통과
-    _insert(db, "linen", top_warmth="시원")            # 통과
-    _insert(db, "pad", outer_category="패딩")          # 패딩만 탈락
+def test_springfall_excludes_padding_fur_mustang(db) -> None:
+    _insert(db, "wool", outer_warmth="따뜻", outer_category="코트",
+            outer_material="울/캐시미어")                            # 통과
+    _insert(db, "linen", top_warmth="시원")                          # 통과
+    _insert(db, "pad", outer_category="패딩")                        # 패딩 → 탈락
+    _insert(db, "fur", outer_category="코트", outer_material="퍼")   # 퍼 → 탈락
+    _insert(db, "must", outer_category="점퍼",
+            outer_material="무스탕")                                 # 무스탕 → 탈락
+    _insert(db, "multi", outer_category="코트",
+            outer_material="벨벳,퍼")                                # 다중값 → 탈락
     db.commit()
     assert _kept(db, "봄가을") == {"wool", "linen"}
 

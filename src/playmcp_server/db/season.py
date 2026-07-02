@@ -100,6 +100,12 @@ def season_where(season: str) -> tuple[str, list[str]]:
         )
     elif season == "봄가을":
         add(_ne("outer_category", "패딩"))
+        # (v3) 퍼·무스탕 아우터 제외 — 소재는 쉼표 결합 다중값이라 LIKE 매칭.
+        # 통제 어휘 25종 중 '퍼'/'무스탕'을 부분 문자열로 갖는 다른 소재 없음.
+        clauses.append(
+            "(outer_material IS NULL OR (outer_material NOT LIKE '%퍼%' "
+            "AND outer_material NOT LIKE '%무스탕%'))"
+        )
     else:
         return "", []
     return " AND ".join(clauses), params
