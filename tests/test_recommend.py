@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from playmcp_server.db import repository, schema
+from playmcp_server.db import derive_fit, repository, schema
 from playmcp_server.db.vocab import STYLES
 from playmcp_server.models import Outfit
 from playmcp_server.tools.recommend import (
@@ -75,6 +75,7 @@ def small_db(tmp_path, monkeypatch):
         ],
     )
     conn.commit()
+    derive_fit.derive(conn)  # 계절 필터용 fit 컬럼 파생
     conn.close()
     monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
     repository.reset_repository()
@@ -118,6 +119,7 @@ def seasonal_db(tmp_path, monkeypatch):
         ],
     )
     conn.commit()
+    derive_fit.derive(conn)  # 계절 필터용 fit 컬럼 파생
     conn.close()
     monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
     repository.reset_repository()
@@ -145,6 +147,7 @@ def winter_db(tmp_path, monkeypatch):
         ],
     )
     conn.commit()
+    derive_fit.derive(conn)  # 계절 필터용 fit 컬럼 파생
     conn.close()
     monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
     repository.reset_repository()
@@ -466,3 +469,28 @@ async def test_by_situation_schema_requires_season(client_session) -> None:
     assert "season" in tool.inputSchema.get("required", [])
     prop = tool.inputSchema["properties"]["season"]
     assert set(prop.get("enum", [])) == {"봄가을", "여름", "겨울"}
+
+
+def test_real_db_fit_distribution() -> None:
+    """동봉 DB 의 파생 fit 분포가 설계 문서 실측과 일치하는지 가드."""
+    real = (
+        Path(__file__).resolve().parent.parent
+        / "src/playmcp_server/data/clothing.db"
+    )
+    if not real.exists():
+        pytest.skip("packaged clothing.db 없음")
+    conn = sqlite3.connect(f"file:{real}?mode=ro", uri=True)
+    base = (
+        "FROM outfits WHERE deleted_at IS NULL "
+        "AND (is_complete IS NULL OR is_complete = 1)"
+    )
+
+    def counts(col: str) -> tuple:
+        return conn.execute(
+            f"SELECT SUM({col} >= 1), SUM({col} = 1) {base}"
+        ).fetchone()
+
+    assert counts("summer_fit") == (66094, 54790)
+    assert counts("winter_fit") == (16835, 11227)
+    assert counts("springfall_fit") == (145760, 145408)
+    conn.close()
