@@ -1,6 +1,13 @@
 """clothing_items 제품샷 매니페스트 빌더 검증."""
 
+import csv
+import hashlib
+import sqlite3
+
+import pytest
+
 from playmcp_server.db import build_item_manifest as bim
+from playmcp_server.db import schema
 from playmcp_server.db.color_rules import NAMED_COLORS
 
 
@@ -20,3 +27,61 @@ def test_item_prompt_mentions_color_and_garment_and_no_person() -> None:
     assert "black" in p and "trousers" in p
     assert "no person" in p          # 사람 없음(제품샷)
     assert "white background" in p
+
+
+_ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
+
+
+@pytest.fixture
+def items_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    schema.init_schema(conn)
+    conn.executemany(
+        f"INSERT INTO clothing_items ({_ICOLS}) VALUES (?,?,?,?,?,?,?)",
+        [
+            # 같은 (category,subcategory,color) 조합 2건 → 1행으로 접혀야 함
+            ("b1", "n", "bottom", "여성", "검정", "pants", None),
+            ("b2", "n", "bottom", "남성", "검정", "pants", None),
+            ("b3", "n", "bottom", "여성", "파랑", "skirt", None),
+            ("t1", "n", "top", "여성", "흰색", "blouse", None),
+            # color NULL → 제외
+            ("x1", "n", "bottom", "여성", None, "pants", None),
+            # soft-deleted → 제외
+            ("d1", "n", "bottom", "여성", "빨강", "pants", "2026-07-04"),
+        ],
+    )
+    conn.commit()
+    return conn
+
+
+def test_iter_rows_dedups_by_combo(items_conn) -> None:
+    rows = bim.iter_manifest_rows(items_conn)
+    keys = {r["filename"] for r in rows}
+    # 검정 pants 는 2건→1행, 파랑 skirt, 흰색 blouse → 총 3행. NULL·삭제 제외.
+    assert len(rows) == 3
+    assert "items/bottom_pants_black.png" in keys
+    assert "items/bottom_skirt_blue.png" in keys
+    assert "items/top_blouse_white.png" in keys
+
+
+def test_iter_rows_category_filter(items_conn) -> None:
+    rows = bim.iter_manifest_rows(items_conn, category="bottom")
+    assert {r["subcategory"] for r in rows} == {"pants", "skirt"}
+    assert all(r["category"] == "bottom" for r in rows)
+
+
+def test_iter_rows_seed_is_stable_hash(items_conn) -> None:
+    row = next(r for r in bim.iter_manifest_rows(items_conn)
+               if r["filename"] == "items/bottom_pants_black.png")
+    expected = int(hashlib.sha256(b"bottom_pants_black").hexdigest()[:8], 16)
+    assert row["seed"] == expected
+
+
+def test_build_writes_csv(items_conn, tmp_path) -> None:
+    out = tmp_path / "items_manifest.csv"
+    n = bim.build(items_conn, out, category="bottom")
+    assert n == 2
+    with open(out, encoding="utf-8", newline="") as f:
+        got = list(csv.DictReader(f))
+    assert {r["prompt"] for r in got}  # 프롬프트 채워짐
+    assert all(r["color"] in ("검정", "파랑") for r in got)  # 한글 16색 보존
