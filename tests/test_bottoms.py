@@ -108,3 +108,29 @@ async def test_recommend_bottoms_schema_advertises_color_enum(client_session) ->
     tool = next(t for t in tools if t.name == "recommend_bottoms")
     enum = tool.inputSchema["properties"]["top_color"].get("enum", [])
     assert set(enum) == set(NAMED_COLORS)
+
+
+@pytest.mark.asyncio
+async def test_recommend_shows_ai_image_disclosure(tmp_path, monkeypatch,
+                                                    client_session) -> None:
+    # http image_url 이 있는 하의 → 이미지 렌더 → 고지문 노출
+    db = tmp_path / "items.db"
+    _seed(db, [
+        ("bk", "n", "bottom", "남성", "검정", "팬츠", None),
+    ])
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "UPDATE clothing_items SET image_url='https://cdn/items/bottom_팬츠_black.webp'"
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
+    repository.reset_repository()
+    try:
+        async with client_session() as client:
+            res = await client.call_tool("recommend_bottoms", {"top_color": "파랑"})
+        text = res.content[0].text
+        assert "![하의]" in text            # 이미지 렌더됨
+        assert "AI 생성 이미지" in text      # 고지문
+    finally:
+        repository.reset_repository()
