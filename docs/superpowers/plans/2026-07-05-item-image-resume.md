@@ -1,0 +1,66 @@
+# 개별 의류 이미지 파이프라인 — 재개 노트 (2026-07-05 일시정지)
+
+> 브랜치 `feat/clothing-item-images`. 내일 이어서 하기 위한 상태 스냅샷.
+
+## 지금까지 (커밋 완료, 브랜치에 안전)
+
+`git log --oneline origin/main..HEAD` 상단 9개:
+- 이미지 파이프라인 6태스크 (매니페스트→배치러너→서빙반영→업로드→AI고지) + 계획서
+- `4c46f19` 기장(length) 필터 메타 — clothing_items 에 숏/미디/롱
+- `1d93446` 스타일→대표색 매핑 뼈대 (style_colors, 잠정값)
+
+테스트 189 통과, ruff 통과. **워킹트리 clean.**
+
+## 환경 (재부팅해도 유지됨)
+
+- **mflux + Z-Image-Turbo**: `~/.local/share/uv/tools/mflux/bin/python` (설치됨). 모델 가중치 `~/.cache/huggingface/hub/models--Tongyi-MAI--Z-Image-Turbo` (완비, 재다운로드 불필요). ⚠️ 생성 속도 ~700초/장 (RAM 24GB 스왑) — 다른 앱 끄면 빨라질 수 있음.
+- **파이프라인 자산**: `~/DressUp-items/` (⚠️ /tmp 에서 옮김 — 재부팅 안전)
+  - `clothing.db` — 55,056 아이템 + length 컬럼 재빌드본
+  - `manifest_bottom.csv` — bottom 24행 매니페스트
+  - `imgs/items/*.png` — **생성 완료 8/24장** (beige/black/brown/orange/pink/purple/red/yellow pants)
+
+## 내일 이어서 할 일
+
+### 1. bottom 배치 재개 (8/24 → 24/24) — 재개 안전(있는 파일 스킵)
+```bash
+cd ~/projects/MCP/tpo-coach
+caffeinate -is ~/.local/share/uv/tools/mflux/bin/python \
+  scripts/run_item_gen.py \
+  --manifest ~/DressUp-items/manifest_bottom.csv \
+  --outdir ~/DressUp-items/imgs
+# 남은 16장 → ~700초/장이면 ~3시간. 백그라운드 권장.
+```
+
+### 2. (선택) 다른 카테고리도 생성 — 전체 154장
+```bash
+# top/outer/dress 매니페스트 (카테고리 생략 = 전체)
+uv run python -m playmcp_server.db.build_item_manifest \
+  --db ~/DressUp-items/clothing.db --out ~/DressUp-items/manifest_all.csv
+# 그 뒤 run_item_gen 로 생성
+```
+
+### 3. 업로드 → 서빙 반영 → 확인 (24장 다 나온 뒤)
+```bash
+uv run --extra upload python scripts/upload_item_images.py --images-dir ~/DressUp-items/imgs
+# 형 build_serving_db 산출물(또는 clothing.db)에 반영
+uv run python -m playmcp_server.db.apply_item_images \
+  --db <서빙 clothing.db> --images-dir ~/DressUp-items/imgs
+# 확인
+CLOTHING_DB_PATH=<서빙 db> uv run --extra dev python -c "..."  # recommend_bottoms
+```
+
+### 4. PR 정리
+`feat/clothing-item-images` → main (이미지 파이프라인 + 기장 + 스타일 뼈대 묶어서).
+아직 origin 에 push 안 함 — 로컬 커밋만 있음.
+
+## 형과 협의 (대기 중)
+
+1. **스타일→대표색 확정 데이터**: 형이 outfits 로 "스타일별 (색→등장수)" 집계 제공 → `style_colors.STYLE_ACCENT_COLORS` 잠정값 교체. (도출 절차: `style_colors.py` 하단)
+2. **스타일은 71501 개별 의류 라벨엔 없음** 공유 (근거: 원본 라벨 실측). 개별 아이템은 스타일→대표색 번역 우회, 코디는 형 쪽 진짜 스타일 라벨.
+3. **추천 로직**에 색+기장+스타일 필터 얹기 — 형의 추천 시나리오 확정 후.
+
+## 주의점 (리뷰/실측에서 나온 것)
+
+- 스키마 변경 시 기존 clothing.db 는 **지우고 재빌드**(CREATE TABLE IF NOT EXISTS 는 컬럼 추가 안 함).
+- 서빙 이미지는 로컬 PNG 마스터 → R2 는 WebP(용량 90%↓). URL 확장자 `.webp`, 로컬 존재확인은 `.png`.
+- 라벨 원본(~/Downloads/008)은 삭제됨. 재빌드 필요 시 aihubshell 아닌 **curl 직접 다운로드**(macOS 한글 병합 버그) — `.env` `AIHUB_APIKEY`, filekey 466502~466513.
