@@ -16,6 +16,10 @@ from playmcp_server.db.build_item_manifest import COLOR16_EN, item_key
 
 logger = logging.getLogger("playmcp_server.db.apply_item_images")
 
+# 서빙 URL 확장자 단일 출처. 업로드는 WebP 변환(scripts/upload_item_images.py)
+# 이라 URL 은 .webp 이지만, 로컬 마스터는 생성된 .png 를 존재 확인한다.
+_EXT = ".webp"
+
 
 def apply(conn: sqlite3.Connection, images_dir: Path, url_base: str) -> int:
     """이미지가 존재하는 조합의 clothing_items.image_url 을 공개 URL 로 UPDATE."""
@@ -34,7 +38,7 @@ def apply(conn: sqlite3.Connection, images_dir: Path, url_base: str) -> int:
         if (images_dir / "items" / f"{key}.png").exists():
             conn.execute(
                 "UPDATE clothing_items SET image_url = ? WHERE id = ?",
-                (f"{base}/items/{key}.png", oid),
+                (f"{base}/items/{key}{_EXT}", oid),
             )
             updated += 1
     conn.commit()

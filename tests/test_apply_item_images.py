@@ -37,6 +37,6 @@ def test_apply_updates_only_present_combos(conn, tmp_path) -> None:
     assert n == 2  # b1, b2 (같은 조합)
 
     urls = dict(conn.execute("SELECT id, image_url FROM clothing_items"))
-    assert urls["b1"] == "https://cdn.example/items/bottom_pants_black.png"
-    assert urls["b2"] == "https://cdn.example/items/bottom_pants_black.png"
+    assert urls["b1"] == "https://cdn.example/items/bottom_pants_black.webp"
+    assert urls["b2"] == "https://cdn.example/items/bottom_pants_black.webp"
     assert urls["b3"] == "b3.jpg"  # 이미지 없음 → 원본 키 유지
