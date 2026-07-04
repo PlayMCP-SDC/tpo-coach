@@ -55,6 +55,7 @@ class ClothingItem:
     colors: str | None = None
     label_color: str | None = None
     season: str | None = None
+    length: str | None = None
     shot: str | None = None
     image_url: str | None = None
     src_path: str | None = None
