@@ -17,7 +17,16 @@
 - **파이프라인 자산**: `~/DressUp-items/` (⚠️ /tmp 에서 옮김 — 재부팅 안전)
   - `clothing.db` — 55,056 아이템 + length 컬럼 재빌드본
   - `manifest_bottom.csv` — bottom 24행 매니페스트
-  - `imgs/items/*.png` — **생성 완료 8/24장** (beige/black/brown/orange/pink/purple/red/yellow pants)
+  - `imgs/items/*.png` — **bottom 24/24 완료** (팬츠 12색 + 스커트 12색)
+
+## 진행 완료 (2026-07-05 이어서)
+
+- ✅ bottom 24장 생성 완료 (실패 0)
+- ✅ R2 업로드: WebP 24장 → `tpo-clothing/items/*.webp` (8.7MB→300KB, 97%↓)
+- ✅ `apply_item_images` 로 하의 12,350행 image_url 갱신 → `recommend_bottoms` 이미지+AI고지 렌더 검증(로컬)
+- ⚠️ **남은 1건: tpo-clothing 버킷 실제 공개 URL** — 검증은 placeholder(`pub-TPO-CLOTHING.r2.dev`)로 함.
+  Cloudflare R2 → tpo-clothing → Settings → Public Development URL 확인/활성화 후,
+  진짜 서빙 DB 에 `apply_item_images --url-base <실제URL>` 재적용 필요.
 
 ## 내일 이어서 할 일
 
