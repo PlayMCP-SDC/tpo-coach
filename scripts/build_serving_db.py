@@ -68,8 +68,10 @@ def main() -> None:
         "AND name NOT LIKE 'sqlite_%'"
     ):
         dst.execute(ddl)
+    existing_cols = {r[1] for r in dst.execute("PRAGMA table_info(outfits)")}
     for col in NEW_COLS:
-        dst.execute(f"ALTER TABLE outfits ADD COLUMN {col} TEXT")
+        if col not in existing_cols:
+            dst.execute(f"ALTER TABLE outfits ADD COLUMN {col} TEXT")
 
     # ① 원본 행 복사 + ② manifest 병합 + ③ image_url 교체
     src_cols = [r[1] for r in src.execute("PRAGMA table_info(outfits)")]

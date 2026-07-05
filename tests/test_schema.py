@@ -53,6 +53,15 @@ def test_schema_has_season_columns() -> None:
     assert "bottom_sleeve" not in cols  # 하의엔 소매기장 없음
 
 
+def test_schema_has_gender_and_slot_color_columns() -> None:
+    # AI 생성 이미지 서빙 DB 신규 컬럼 — build_serving_db 와 단일 스키마 유지
+    conn = sqlite3.connect(":memory:")
+    schema.init_schema(conn)
+    cols = {r[1]: r[2] for r in conn.execute("PRAGMA table_info(outfits)")}
+    for c in ("gender", "top_color", "bottom_color", "outer_color", "dress_color"):
+        assert cols.get(c) == "TEXT", f"컬럼 누락/타입 오류: {c}"
+
+
 def test_schema_has_is_complete_column() -> None:
     conn = sqlite3.connect(":memory:")
     schema.init_schema(conn)
