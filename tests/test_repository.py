@@ -378,6 +378,81 @@ def test_sample_fills_with_tier2_when_tier1_short() -> None:
     assert got == {"c1", "m1"}
 
 
+def test_outfit_maps_gender_and_slot_colors() -> None:
+    repo = _repo_with([
+        {"_id": "g1", "gender": "여성", "top_color": "흰색",
+         "bottom_color": "파랑", "outer_color": "검정", "dress_color": None},
+    ])
+    o = repo.get_outfit("g1")
+    assert o is not None
+    assert o.gender == "여성"
+    assert o.top_color == "흰색"
+    assert o.bottom_color == "파랑"
+    assert o.outer_color == "검정"
+    assert o.dress_color is None
+
+
+def test_sample_outfits_gender_filter() -> None:
+    repo = _repo_with([
+        {"_id": "m1", "gender": "남성"},
+        {"_id": "m2", "gender": "남성"},
+        {"_id": "f1", "gender": "여성"},
+    ])
+    got_m = {o.id for o in repo.sample_outfits(style="모던", n=10, gender="남성")}
+    assert got_m == {"m1", "m2"}
+    got_f = {o.id for o in repo.sample_outfits(style="모던", n=10, gender="여성")}
+    assert got_f == {"f1"}
+
+
+def test_sample_outfits_no_gender_returns_all() -> None:
+    # None / 빈 문자열 / 미지원 값은 필터 없음 (find_bottoms 와 동일한 방어 패턴)
+    repo = _repo_with([
+        {"_id": "m1", "gender": "남성"},
+        {"_id": "f1", "gender": "여성"},
+    ])
+    for g in (None, "", "공용"):
+        got = {o.id for o in repo.sample_outfits(style="모던", n=10, gender=g)}
+        assert got == {"m1", "f1"}, f"gender={g!r} 는 필터가 없어야 한다"
+
+
+def test_sample_outfits_gender_filter_excludes_null_gender() -> None:
+    # 성별 필터 시 gender 미지정(NULL·원본 K-Fashion) 행은 제외된다
+    repo = _repo_with([
+        {"_id": "m1", "gender": "남성"},
+        {"_id": "legacy"},  # gender NULL
+    ])
+    got = {o.id for o in repo.sample_outfits(style="모던", n=10, gender="남성")}
+    assert got == {"m1"}
+
+
+def test_outfit_maps_from_legacy_db_without_new_columns() -> None:
+    # 동봉 구 DB(신규 컬럼 없음)에서도 조회가 동작해야 한다 — 값은 None 으로.
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE outfits ("
+        "id TEXT PRIMARY KEY, image_url TEXT, style TEXT, substyle TEXT,"
+        "top_category TEXT, top_length TEXT, top_sleeve TEXT,"
+        "top_material TEXT, top_warmth TEXT,"
+        "bottom_category TEXT, bottom_length TEXT,"
+        "bottom_material TEXT, bottom_warmth TEXT,"
+        "outer_category TEXT, outer_length TEXT, outer_sleeve TEXT,"
+        "outer_material TEXT, outer_warmth TEXT,"
+        "dress_category TEXT, dress_length TEXT, dress_sleeve TEXT,"
+        "dress_material TEXT, dress_warmth TEXT,"
+        "is_complete INTEGER, summer_fit INTEGER, winter_fit INTEGER,"
+        "springfall_fit INTEGER,"
+        "created_at TEXT, updated_at TEXT, deleted_at TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO outfits (id,image_url,style) VALUES ('old','u/old','모던')"
+    )
+    repo = SQLiteOutfitRepository(conn)
+    o = repo.get_outfit("old")
+    assert o is not None
+    assert o.gender is None
+    assert o.top_color is None
+
+
 def test_outfit_maps_new_columns() -> None:
     repo = _repo_with([
         {"_id": "z", "top_sleeve": "반팔",

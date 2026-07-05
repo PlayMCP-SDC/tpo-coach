@@ -99,6 +99,30 @@ def test_recommend_all_invalid_returns_guidance(small_db) -> None:
 
 
 @pytest.fixture
+def gender_db(tmp_path, monkeypatch):
+    """gender 필터 통합 검증용 임시 DB. 모던 남성 2건 + 여성 1건."""
+    db = tmp_path / "g.db"
+    conn = sqlite3.connect(db)
+    schema.init_schema(conn)
+    conn.executemany(
+        "INSERT INTO outfits (id,image_url,style,top_category,gender) "
+        "VALUES (?,?,?,?,?)",
+        [
+            ("gm1", "https://img/gm1.jpg", "모던", "티셔츠", "남성"),
+            ("gm2", "https://img/gm2.jpg", "모던", "셔츠", "남성"),
+            ("gf1", "https://img/gf1.jpg", "모던", "블라우스", "여성"),
+        ],
+    )
+    conn.commit()
+    derive_fit.derive(conn)
+    conn.close()
+    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
+    repository.reset_repository()
+    yield
+    repository.reset_repository()
+
+
+@pytest.fixture
 def seasonal_db(tmp_path, monkeypatch):
     """계절 라벨이 있는 임시 DB — 여름 필터 통합 검증용.
 
@@ -402,7 +426,7 @@ def test_recommend_passes_season(monkeypatch) -> None:
     seen = {}
 
     class _Fake:
-        def sample_outfits(self, *, style, n, season=None):
+        def sample_outfits(self, *, style, n, season=None, gender=None):
             seen["season"] = season
             return [Outfit(id="a", image_url="u/a", style=style)]
 
@@ -411,6 +435,25 @@ def test_recommend_passes_season(monkeypatch) -> None:
         ["모던"], 1, title="", label_styles=False, season="여름"
     )
     assert seen["season"] == "여름"
+    assert "![코디]" in out
+
+
+def test_recommend_passes_gender(monkeypatch) -> None:
+    # _recommend 가 gender 를 sample_outfits 로 그대로 넘기는지 확인
+    from playmcp_server.tools import recommend as rec
+
+    seen = {}
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None, gender=None):
+            seen["gender"] = gender
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 1, title="", label_styles=False, season="여름", gender="여성"
+    )
+    assert seen["gender"] == "여성"
     assert "![코디]" in out
 
 
@@ -435,7 +478,7 @@ def test_recommend_resolves_missing_season(monkeypatch) -> None:
     seen = {}
 
     class _Fake:
-        def sample_outfits(self, *, style, n, season=None):
+        def sample_outfits(self, *, style, n, season=None, gender=None):
             seen["season"] = season
             return [Outfit(id="a", image_url="u/a", style=style)]
 
@@ -449,7 +492,7 @@ def test_recommend_appends_notice_when_pool_short(monkeypatch) -> None:
     from playmcp_server.tools import recommend as rec
 
     class _Fake:
-        def sample_outfits(self, *, style, n, season=None):
+        def sample_outfits(self, *, style, n, season=None, gender=None):
             return [Outfit(id="a", image_url="u/a", style=style)]
 
     monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
@@ -458,6 +501,74 @@ def test_recommend_appends_notice_when_pool_short(monkeypatch) -> None:
     )
     assert out.count("![코디]") == 1
     assert "1건뿐" in out
+
+
+def test_recommend_appends_gender_hint_when_gender_filtered_and_short(
+    monkeypatch,
+) -> None:
+    # gender 필터가 적용되고 풀이 부족하면 "성별 조건을 빼고" 안내를 덧붙인다
+    from playmcp_server.tools import recommend as rec
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None, gender=None):
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 5, title="", label_styles=False, season="여름", gender="여성"
+    )
+    assert out.count("![코디]") == 1
+    assert "1건뿐" in out
+    assert "성별 조건" in out
+
+
+def test_recommend_no_gender_hint_when_gender_not_specified(monkeypatch) -> None:
+    # gender 를 지정하지 않았으면 성별 관련 안내를 붙이지 않는다
+    from playmcp_server.tools import recommend as rec
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None, gender=None):
+            return [Outfit(id="a", image_url="u/a", style=style)]
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 5, title="", label_styles=False, season="여름"
+    )
+    assert out.count("![코디]") == 1
+    assert "성별 조건" not in out
+
+
+def test_recommend_empty_with_gender_appends_gender_hint(monkeypatch) -> None:
+    # gender 필터가 적용된 상태에서 0건이면 "성별 조건을 빼고" 안내를 덧붙인다
+    from playmcp_server.tools import recommend as rec
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None, gender=None):
+            return []
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 3, title="", label_styles=False, season="여름", gender="여성"
+    )
+    assert "찾지 못했습니다" in out
+    assert "성별 조건" in out
+
+
+def test_recommend_empty_without_gender_keeps_message(monkeypatch) -> None:
+    # gender 미지정 0건이면 기존 안내 문구 그대로 (성별 안내 없음)
+    from playmcp_server.tools import recommend as rec
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None, gender=None):
+            return []
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 3, title="", label_styles=False, season="여름", gender=None
+    )
+    assert out == (
+        "해당 조건의 코디를 찾지 못했습니다. 다른 스타일/계절로 시도해 보세요."
+    )
 
 
 @pytest.mark.asyncio
@@ -469,6 +580,57 @@ async def test_by_situation_schema_requires_season(client_session) -> None:
     assert "season" in tool.inputSchema.get("required", [])
     prop = tool.inputSchema["properties"]["season"]
     assert set(prop.get("enum", [])) == {"봄가을", "여름", "겨울"}
+
+
+@pytest.mark.asyncio
+async def test_by_style_gender_filter_returns_only_that_gender(
+    gender_db, client_session
+) -> None:
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_style",
+            {"style": "모던", "n": 5, "gender": "여성"},
+        )
+    text = res.content[0].text
+    assert "https://img/gf1.jpg" in text
+    assert "https://img/gm1.jpg" not in text
+    assert "https://img/gm2.jpg" not in text
+
+
+@pytest.mark.asyncio
+async def test_by_style_omitted_gender_returns_all(
+    gender_db, client_session
+) -> None:
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_style", {"style": "모던", "n": 5}
+        )
+    text = res.content[0].text
+    assert text.count("![코디]") == 3
+
+
+@pytest.mark.asyncio
+async def test_by_style_schema_advertises_gender_enum_not_required(
+    client_session,
+) -> None:
+    async with client_session() as client:
+        tools = (await client.list_tools()).tools
+    tool = next(t for t in tools if t.name == "recommend_outfits_by_style")
+    prop = tool.inputSchema["properties"]["gender"]
+    assert set(prop.get("enum", [])) == {"남성", "여성", None}
+    assert "gender" not in tool.inputSchema.get("required", [])
+
+
+@pytest.mark.asyncio
+async def test_by_situation_schema_advertises_gender_enum_not_required(
+    client_session,
+) -> None:
+    async with client_session() as client:
+        tools = (await client.list_tools()).tools
+    tool = next(t for t in tools if t.name == "recommend_outfits_by_situation")
+    prop = tool.inputSchema["properties"]["gender"]
+    assert set(prop.get("enum", [])) == {"남성", "여성", None}
+    assert "gender" not in tool.inputSchema.get("required", [])
 
 
 def test_real_db_fit_distribution() -> None:
