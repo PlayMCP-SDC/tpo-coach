@@ -29,6 +29,20 @@ def test_item_prompt_mentions_color_and_garment_and_no_person() -> None:
     assert "white background" in p
 
 
+def test_item_key_with_length_suffix() -> None:
+    # 기장 있으면 접미사(short/mid/long), 없으면 생략(하위호환)
+    assert bim.item_key("bottom", "pants", "검정", "롱") == "bottom_pants_black_long"
+    assert bim.item_key("bottom", "skirt", "검정", "숏") == "bottom_skirt_black_short"
+    assert bim.item_key("bottom", "pants", "검정", None) == "bottom_pants_black"
+
+
+def test_item_prompt_with_length_phrase() -> None:
+    # 종류별 자연스러운 기장 수식어
+    assert "mini" in bim.item_prompt("bottom", "skirt", "빨강", "숏")
+    assert "maxi" in bim.item_prompt("bottom", "skirt", "빨강", "롱")
+    assert "full-length" in bim.item_prompt("bottom", "pants", "검정", "롱")
+
+
 _ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
 
 
@@ -62,6 +76,29 @@ def test_iter_rows_dedups_by_combo(items_conn) -> None:
     assert "items/bottom_pants_black.png" in keys
     assert "items/bottom_skirt_blue.png" in keys
     assert "items/top_blouse_white.png" in keys
+
+
+def test_iter_rows_splits_by_length() -> None:
+    # 같은 색·종류라도 기장이 다르면 별도 이미지 행. length NULL 은 접미사 없음.
+    conn = sqlite3.connect(":memory:")
+    schema.init_schema(conn)
+    conn.executemany(
+        "INSERT INTO clothing_items "
+        "(id,name,category,gender,color,subcategory,length,deleted_at) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        [
+            ("p1", "n", "bottom", "여성", "검정", "pants", "롱", None),
+            ("p2", "n", "bottom", "남성", "검정", "pants", "롱", None),  # 같은 조합
+            ("p3", "n", "bottom", "여성", "검정", "pants", "숏", None),  # 기장 다름
+            ("c1", "n", "outer", "여성", "검정", "coat", None, None),   # length NULL
+        ],
+    )
+    conn.commit()
+    keys = {r["filename"] for r in bim.iter_manifest_rows(conn)}
+    assert "items/bottom_pants_black_long.png" in keys   # 롱 (p1·p2 접힘)
+    assert "items/bottom_pants_black_short.png" in keys  # 숏 (p3, 별도)
+    assert "items/outer_coat_black.png" in keys          # NULL → 접미사 없음
+    assert len(keys) == 3
 
 
 def test_iter_rows_category_filter(items_conn) -> None:

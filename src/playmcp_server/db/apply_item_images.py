@@ -26,15 +26,15 @@ def apply(conn: sqlite3.Connection, images_dir: Path, url_base: str) -> int:
     images_dir = Path(images_dir)
     base = url_base.rstrip("/")
     rows = conn.execute(
-        "SELECT id, category, subcategory, color FROM clothing_items "
+        "SELECT id, category, subcategory, color, length FROM clothing_items "
         "WHERE color IS NOT NULL AND subcategory IS NOT NULL "
         "AND deleted_at IS NULL"
     ).fetchall()
     updated = 0
-    for oid, cat, sub, color in rows:
+    for oid, cat, sub, color, length in rows:
         if color not in COLOR16_EN:
             continue
-        key = item_key(cat, sub, color)
+        key = item_key(cat, sub, color, length)
         if (images_dir / "items" / f"{key}.png").exists():
             conn.execute(
                 "UPDATE clothing_items SET image_url = ? WHERE id = ?",
