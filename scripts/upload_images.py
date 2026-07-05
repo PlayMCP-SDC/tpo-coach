@@ -1,16 +1,33 @@
 """outfits DB 의 이미지를 Cloudflare R2(S3 호환)에 일괄 업로드한다.
 
-업로드 대상 = DB 에 살아남은 행의 id 뿐(dedupe 후). 로컬 원천 폴더에서
-`<id>.jpg` 를 찾아 버킷에 평면 키 `<id>.jpg` 로 올린다. **ContentType=image/jpeg
-명시 필수**(안 하면 octet-stream 으로 서빙돼 카톡 마크다운 렌더 실패).
+두 가지 모드가 있다.
+
+1) 기본(DB) 모드 — 업로드 대상 = DB 에 살아남은 행의 id 뿐(dedupe 후). 로컬
+   원천 폴더에서 `<id>.jpg` 를 찾아 버킷에 평면 키 `<id>.jpg` 로 올린다.
+   **ContentType=image/jpeg 명시 필수**(안 하면 octet-stream 으로 서빙돼
+   카톡 마크다운 렌더 실패).
+2) manifest 모드(`--manifest`) — AI 생성 이미지 배치 산출물을 올린다. manifest
+   CSV(컬럼 id, filename 등, 실물 예시는 Ai-image/manifest.csv)를 읽어
+   `<img-root>/<filename>` 에 실제 존재하는 파일만 업로드 대상으로 삼는다
+   (배치가 진행 중이라 일부만 존재해도 됨 — 존재분만 업로드, 누락분은 stderr
+   로 개수만 보고). 버킷 키는 평면 `<id>.png`, **ContentType=image/png**
+   명시 필수(확장자별로 정확히 지정해야 카톡 렌더가 깨지지 않는다).
 
 멱등: 이미 버킷에 있는 키는 건너뛴다 → 중단해도 다시 실행하면 이어서 올림.
 
 사용:
   cp .env.example .env  # R2_* 값 채우기
+
+  # 기본(DB) 모드
   uv run --extra upload python scripts/upload_images.py \\
       --img-root '/.../원천데이터_modify' \\
       [--db src/playmcp_server/data/clothing.db] \\
+      [--workers 32] [--limit N] [--dry-run]
+
+  # manifest(AI 생성 이미지) 모드
+  uv run --extra upload python scripts/upload_images.py \\
+      --manifest '/.../Ai-image/manifest.csv' \\
+      --img-root '/.../Ai-image' \\
       [--workers 32] [--limit N] [--dry-run]
 
 자격증명/버킷은 .env(또는 OS 환경변수):
@@ -20,6 +37,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import logging
 import os
 import sqlite3
@@ -34,6 +52,12 @@ _DEFAULT_DB = (
     Path(__file__).resolve().parent.parent
     / "src" / "playmcp_server" / "data" / "clothing.db"
 )
+
+_CONTENT_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
 
 
 def _load_env() -> None:
@@ -75,6 +99,36 @@ def _index_images(img_root: Path, needed: set[str]) -> dict[str, Path]:
     return index
 
 
+def _manifest_rows(manifest: Path) -> list[tuple[str, str]]:
+    """manifest CSV 를 읽어 (id, filename) 목록을 순서대로 돌려준다."""
+    with manifest.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        return [(row["id"], row["filename"]) for row in reader]
+
+
+def _index_manifest_images(
+    img_root: Path, rows: list[tuple[str, str]]
+) -> dict[str, Path]:
+    """manifest 행 중 `<img_root>/<filename>` 에 실제 존재하는 파일만 인덱싱한다.
+
+    배치 생성이 진행 중이라 일부만 존재할 수 있음 — 존재분만 {id: 경로} 로 담는다.
+    """
+    index: dict[str, Path] = {}
+    for oid, filename in rows:
+        path = img_root / filename
+        if path.is_file():
+            index[oid] = path
+    return index
+
+
+def _content_type_for(path: Path) -> str:
+    """확장자별 ContentType(정확히 지정 안 하면 카톡 렌더가 깨질 수 있음)."""
+    ct = _CONTENT_TYPES.get(path.suffix.lower())
+    if ct is None:
+        raise ValueError(f"지원하지 않는 이미지 확장자: {path}")
+    return ct
+
+
 def _existing_keys(client, bucket: str) -> set[str]:
     """버킷에 이미 있는 객체 키 집합(멱등 스킵용)."""
     keys: set[str] = set()
@@ -109,8 +163,13 @@ def main() -> None:
     )
     _load_env()
     p = argparse.ArgumentParser(description="R2 이미지 일괄 업로드")
-    p.add_argument("--img-root", required=True, help="원천데이터 루트(재귀 검색)")
+    p.add_argument("--img-root", required=True, help="원천데이터/AI 이미지 루트")
     p.add_argument("--db", default=str(_DEFAULT_DB))
+    p.add_argument(
+        "--manifest",
+        default=None,
+        help="AI 생성 이미지 manifest CSV(컬럼 id,filename). 지정 시 DB 대신 사용",
+    )
     p.add_argument("--workers", type=int, default=32)
     p.add_argument("--limit", type=int, default=0, help="처음 N개만(테스트)")
     p.add_argument("--dry-run", action="store_true", help="업로드 없이 점검만")
@@ -126,14 +185,26 @@ def main() -> None:
             "를 .env 또는 환경변수로 설정하세요(--dry-run 은 예외)."
         )
 
-    ids = _db_ids(Path(args.db))
-    if args.limit:
-        ids = ids[: args.limit]
-    needed = set(ids)
-    logger.info("업로드 대상 id: %d", len(ids))
+    img_root = Path(args.img_root).expanduser()
 
-    logger.info("로컬 이미지 인덱싱 중… (%s)", args.img_root)
-    index = _index_images(Path(args.img_root).expanduser(), needed)
+    if args.manifest:
+        rows = _manifest_rows(Path(args.manifest).expanduser())
+        if args.limit:
+            rows = rows[: args.limit]
+        ids = [oid for oid, _ in rows]
+        logger.info("manifest 업로드 대상 id: %d", len(ids))
+
+        logger.info("manifest 파일 존재 여부 점검 중… (%s)", img_root)
+        index = _index_manifest_images(img_root, rows)
+    else:
+        ids = _db_ids(Path(args.db))
+        if args.limit:
+            ids = ids[: args.limit]
+        logger.info("업로드 대상 id: %d", len(ids))
+
+        logger.info("로컬 이미지 인덱싱 중… (%s)", img_root)
+        index = _index_images(img_root, set(ids))
+
     missing_local = [i for i in ids if i not in index]
     logger.info(
         "인덱스 완료: 발견 %d / 누락 %d", len(index), len(missing_local)
@@ -143,7 +214,7 @@ def main() -> None:
 
     if args.dry_run:
         logger.info(
-            "[dry-run] 업로드 예정 %d개 (로컬누락 %d). 종료.",
+            "[dry-run] 업로드 예정 %d개 (누락 %d). 종료.",
             len(index), len(missing_local),
         )
         return
@@ -153,7 +224,11 @@ def main() -> None:
     existing = _existing_keys(client, bucket)
     logger.info("버킷 기존 객체: %d", len(existing))
 
-    todo = [(i, index[i]) for i in ids if i in index and f"{i}.jpg" not in existing]
+    todo = [
+        (i, index[i], f"{i}{index[i].suffix.lower()}")
+        for i in ids
+        if i in index and f"{i}{index[i].suffix.lower()}" not in existing
+    ]
     skipped_existing = len(index) - len(todo)
     logger.info("올릴 것 %d / 이미있음 스킵 %d", len(todo), skipped_existing)
 
@@ -161,13 +236,13 @@ def main() -> None:
     errors: list[tuple[str, str]] = []
     lock = threading.Lock()
 
-    def _put(item: tuple[str, Path]) -> None:
+    def _put(item: tuple[str, Path, str]) -> None:
         nonlocal uploaded
-        oid, path = item
+        oid, path, key = item
         try:
             client.upload_file(
-                str(path), bucket, f"{oid}.jpg",
-                ExtraArgs={"ContentType": "image/jpeg"},
+                str(path), bucket, key,
+                ExtraArgs={"ContentType": _content_type_for(path)},
             )
             with lock:
                 uploaded += 1
