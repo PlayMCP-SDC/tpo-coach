@@ -28,6 +28,18 @@
   Cloudflare R2 → tpo-clothing → Settings → Public Development URL 확인/활성화 후,
   진짜 서빙 DB 에 `apply_item_images --url-base <실제URL>` 재적용 필요.
 
+## 방향 전환 (2026-07-05) — 기장을 이미지 축으로 추가
+
+형 요청: 색만이 아니라 **기장별로도** 이미지 구분(바지/치마 긴·짧은). 커밋 `09263ce`
+(item_key/item_prompt/iter_manifest_rows/apply 에 length 파라미터, 192 테스트 통과).
+
+- **새 매니페스트**: `~/DressUp-items/manifest_bottom.csv` = **83행** (기장별 72 + 기장NULL 대체 11)
+- **재생성 중**: 색만 24장(구버전) 로컬 삭제, 83장(기장 포함) 새로 생성. jamin 맥 ~600초/장
+  = ~13h (정상 가중치로 고정, 스왑 아닌 순수 연산). 빨리 하려면 형 맥(~40초).
+- **⚠️ R2 정리 대기**: `tpo-clothing` 에 **구버전 webp 24개**(색만, `bottom_pants_black.webp` 등)가
+  orphan 으로 남아있음 → **신버전(기장 `_short/_mid/_long`) 업로드 시점에 함께 삭제**하기로 함.
+- 신버전 업로드 후 `apply_item_images` 재적용(기장 키) + 서빙 URL 확정.
+
 ## 내일 이어서 할 일
 
 ### 1. bottom 배치 재개 (8/24 → 24/24) — 재개 안전(있는 파일 스킵)
