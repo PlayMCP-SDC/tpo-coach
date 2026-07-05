@@ -22,6 +22,9 @@ _N_MIN = 1
 _N_MAX = 10
 _N_DEFAULT = 3
 
+# AI 기본법 표시 요건: 코디를 1건 이상 반환할 때만 응답 끝에 덧붙인다.
+_AI_NOTICE = "※ 코디 이미지는 모두 AI로 생성된 이미지입니다."
+
 
 def _clamp_n(n: int) -> int:
     """추천 개수를 [1, 10] 범위로 보정한다."""
@@ -145,6 +148,7 @@ def _recommend(
         )
         if gender in ("남성", "여성"):
             body += " 성별 조건을 빼고 다시 요청하면 더 볼 수 있습니다."
+    body += f"\n\n{_AI_NOTICE}"
     return f"{header}\n\n{body}" if header else body
 
 
