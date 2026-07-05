@@ -92,10 +92,28 @@ def test_recommend_two_styles_distributes(small_db) -> None:
     assert "https://img/c.jpg" in out  # 스트리트도 포함(단일이면 안 나옴)
 
 
+def test_recommend_appends_ai_notice_when_outfits_present(small_db) -> None:
+    # AI 기본법 표시 요건: 코디가 1건 이상이면 AI 생성 이미지 각주를 붙인다
+    from playmcp_server.tools.recommend import _AI_NOTICE
+
+    out = _recommend(
+        ["로맨틱"], 2, title="", label_styles=False, season="봄가을"
+    )
+    assert out.rstrip().endswith(_AI_NOTICE)
+
+
 def test_recommend_all_invalid_returns_guidance(small_db) -> None:
     out = _recommend(["xx", "yy"], 3, title="", label_styles=False)
     assert "지원하는 스타일이 없습니다" in out
     assert "스트리트" in out
+
+
+def test_recommend_no_ai_notice_when_no_valid_styles(small_db) -> None:
+    # 유효 스타일이 없는 안내 응답에는 AI 각주를 붙이지 않는다
+    from playmcp_server.tools.recommend import _AI_NOTICE
+
+    out = _recommend(["xx", "yy"], 3, title="", label_styles=False)
+    assert _AI_NOTICE not in out
 
 
 @pytest.fixture
@@ -254,6 +272,48 @@ async def test_by_style_invalid_style_lists_options(
         )
     text = res.content[0].text
     assert "없는스타일" in text and "스트리트" in text
+
+
+@pytest.mark.asyncio
+async def test_by_style_response_has_ai_notice(small_db, client_session) -> None:
+    from playmcp_server.tools.recommend import _AI_NOTICE
+
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_style", {"style": "로맨틱", "n": 2}
+        )
+    text = res.content[0].text
+    assert text.rstrip().endswith(_AI_NOTICE)
+
+
+@pytest.mark.asyncio
+async def test_by_style_invalid_style_response_has_no_ai_notice(
+    small_db, client_session
+) -> None:
+    from playmcp_server.tools.recommend import _AI_NOTICE
+
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_style", {"style": "없는스타일"}
+        )
+    text = res.content[0].text
+    assert _AI_NOTICE not in text
+
+
+@pytest.mark.asyncio
+async def test_by_situation_response_has_ai_notice(
+    small_db, client_session
+) -> None:
+    from playmcp_server.tools.recommend import _AI_NOTICE
+
+    async with client_session() as client:
+        res = await client.call_tool(
+            "recommend_outfits_by_situation",
+            {"situation": "주말 소개팅", "styles": ["로맨틱"],
+             "n": 2, "season": "봄가을"},
+        )
+    text = res.content[0].text
+    assert text.rstrip().endswith(_AI_NOTICE)
 
 
 @pytest.mark.asyncio
@@ -569,6 +629,22 @@ def test_recommend_empty_without_gender_keeps_message(monkeypatch) -> None:
     assert out == (
         "해당 조건의 코디를 찾지 못했습니다. 다른 스타일/계절로 시도해 보세요."
     )
+
+
+def test_recommend_no_ai_notice_when_empty(monkeypatch) -> None:
+    # 0건 응답에는 AI 생성 이미지 각주를 붙이지 않는다
+    from playmcp_server.tools import recommend as rec
+    from playmcp_server.tools.recommend import _AI_NOTICE
+
+    class _Fake:
+        def sample_outfits(self, *, style, n, season=None, gender=None):
+            return []
+
+    monkeypatch.setattr(rec, "get_repository", lambda: _Fake())
+    out = rec._recommend(
+        ["모던"], 3, title="", label_styles=False, season="여름"
+    )
+    assert _AI_NOTICE not in out
 
 
 @pytest.mark.asyncio
