@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS outfits (
 
     is_complete INTEGER,            -- 완성 코디 여부(원피스 or 상의+하의)
 
+    -- AI 생성 이미지 병합 컬럼(manifest 출처). 원본 K-Fashion 행은 NULL.
+    gender       TEXT,              -- 남성|여성 (생성 모델 성별)
+    top_color    TEXT, bottom_color TEXT,   -- 슬롯별 대표색(우리 16색)
+    outer_color  TEXT, dress_color  TEXT,
+
     -- 계절 적합(파생): 0 부적합 / 1 적합·1군 / 2 적합·2군. NULL = 미파생.
     -- 규칙·값 의미: db/season_fit.py
     summer_fit     INTEGER,

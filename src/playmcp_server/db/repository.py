@@ -33,11 +33,18 @@ class OutfitRepository(Protocol):
     ) -> list[Outfit]: ...
 
     def sample_outfits(
-        self, *, style: str, n: int, season: str | None = None
+        self,
+        *,
+        style: str,
+        n: int,
+        season: str | None = None,
+        gender: str | None = None,
     ) -> list[Outfit]: ...
 
 
 def _outfit(row: sqlite3.Row) -> Outfit:
+    # 신규 5컬럼(gender/부위별 색)은 구 DB(마이그레이션 전)에 없을 수 있어 방어적 접근.
+    keys = row.keys()
     return Outfit(
         id=row["id"],
         image_url=row["image_url"],
@@ -62,6 +69,11 @@ def _outfit(row: sqlite3.Row) -> Outfit:
         dress_sleeve=row["dress_sleeve"],
         dress_material=row["dress_material"],
         dress_warmth=row["dress_warmth"],
+        gender=row["gender"] if "gender" in keys else None,
+        top_color=row["top_color"] if "top_color" in keys else None,
+        bottom_color=row["bottom_color"] if "bottom_color" in keys else None,
+        outer_color=row["outer_color"] if "outer_color" in keys else None,
+        dress_color=row["dress_color"] if "dress_color" in keys else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         deleted_at=row["deleted_at"],
@@ -162,7 +174,12 @@ class SQLiteOutfitRepository:
         return [_outfit(r) for r in self._conn.execute(sql, params)]
 
     def sample_outfits(
-        self, *, style: str, n: int, season: str | None = None
+        self,
+        *,
+        style: str,
+        n: int,
+        season: str | None = None,
+        gender: str | None = None,
     ) -> list[Outfit]:
         # 완성 코디만 추천(항상). NULL 은 통과 — 실 DB 는 0/1, 테스트 편의.
         where = (
@@ -170,6 +187,10 @@ class SQLiteOutfitRepository:
             "AND (is_complete IS NULL OR is_complete = 1)"
         )
         params: list[object] = [style]
+        if gender in ("남성", "여성"):
+            # outfits 엔 clothing_items 의 '공용' 개념이 없어 등호 비교.
+            where += " AND gender = ?"
+            params.append(gender)
         order = "RANDOM()"
         fit_col = SEASON_FIT_COLS.get(season) if season else None
         if fit_col:

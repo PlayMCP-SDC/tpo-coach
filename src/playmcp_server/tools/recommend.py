@@ -30,6 +30,21 @@ def _clamp_n(n: int) -> int:
 
 _STYLE_LIST = sorted(STYLES)  # 23종 — 설명·스키마·안내 공용 단일 출처
 _SEASON_LIST = ["봄가을", "여름", "겨울"]  # enum·설명 공용 단일 출처
+_GENDER_LIST = ["남성", "여성"]  # enum·설명 공용 단일 출처
+
+_GENDER_FIELD = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Optional Korean gender to hard-filter by. Choose ONLY from: "
+            + ", ".join(_GENDER_LIST)
+            + ". Pass this ONLY when the user has stated their gender or it is "
+            "clearly implied by the situation. Omit it to recommend for both "
+            "genders."
+        ),
+        json_schema_extra={"enum": [*_GENDER_LIST, None]},
+    ),
+]
 
 
 def _normalize_styles(styles: list[str]) -> list[str]:
@@ -92,10 +107,12 @@ def _recommend(
     title: str,
     label_styles: bool,
     season: str | None = None,
+    gender: str | None = None,
 ) -> str:
     """styles 정규화 → 계절 확정 → 스타일별 표본 → 라운드로빈 → 마크다운.
 
     season 은 resolve_season 으로 항상 확정된다(유효 명시값 > 현재 월 KST).
+    gender 는 '남성'|'여성' 일 때만 필터로 넘어간다(그 외엔 필터 없음).
     유효 스타일이 하나도 없으면 안내 문자열을 돌려준다(추천 안 함).
     풀이 부족하면 채우지 않고 적게 반환하며 안내 한 줄을 덧붙인다.
     label_styles=True 면 실제 결과에 등장한 스타일들만 머리말에 덧붙인다.
@@ -107,11 +124,15 @@ def _recommend(
     season = resolve_season(season)
     repo = get_repository()
     pools = [
-        repo.sample_outfits(style=s, n=k, season=season) for s in valid
+        repo.sample_outfits(style=s, n=k, season=season, gender=gender)
+        for s in valid
     ]
     outfits = _interleave(pools)[:k]
     if not outfits:
-        return "해당 조건의 코디를 찾지 못했습니다. 다른 스타일/계절로 시도해 보세요."
+        msg = "해당 조건의 코디를 찾지 못했습니다. 다른 스타일/계절로 시도해 보세요."
+        if gender in ("남성", "여성"):
+            msg += " 성별 조건을 빼고 다시 요청해 보세요."
+        return msg
     header = title
     if label_styles:
         used = list(dict.fromkeys(o.style for o in outfits))
@@ -122,6 +143,8 @@ def _recommend(
             f"\n\n해당 계절에 적합한 코디가 {len(outfits)}건뿐이라 "
             f"{len(outfits)}건만 추천합니다. 다른 스타일로 다시 요청해 보세요."
         )
+        if gender in ("남성", "여성"):
+            body += " 성별 조건을 빼고 다시 요청하면 더 볼 수 있습니다."
     return f"{header}\n\n{body}" if header else body
 
 
@@ -152,6 +175,7 @@ def register_tools(mcp: FastMCP) -> None:
                 json_schema_extra={"enum": [*_SEASON_LIST, None]},
             ),
         ] = None,
+        gender: _GENDER_FIELD = None,
     ) -> str:
         """Recommends outfit sets (코디) of a given style for TPO Coach(티피오 코치).
 
@@ -165,13 +189,15 @@ def register_tools(mcp: FastMCP) -> None:
             n: Number of outfits to recommend. Clamped to 1-10, default 3.
             season: Optional Korean season, one of 봄가을·여름·겨울.
                 Defaults to the current season in Korea when omitted.
+            gender: Optional Korean gender (남성·여성) to hard-filter by. Pass
+                only when stated or clearly implied; omit for both genders.
 
         Returns:
             Markdown listing recommended outfits (image, style, composition).
         """
         return _recommend(
             [style], n, title=f"**{style}** 스타일 코디 추천",
-            label_styles=False, season=season,
+            label_styles=False, season=season, gender=gender,
         )
 
     @mcp.tool(
@@ -209,6 +235,7 @@ def register_tools(mcp: FastMCP) -> None:
             ),
         ],
         n: int = _N_DEFAULT,
+        gender: _GENDER_FIELD = None,
     ) -> str:
         """Recommends varied outfit sets (코디) for a situation for TPO Coach(티피오
         코치).
@@ -226,11 +253,14 @@ def register_tools(mcp: FastMCP) -> None:
             styles: Supported styles fitting the situation, best fit first (1개 이상).
             season: REQUIRED Korean season (봄가을·여름·겨울) to hard-filter by.
             n: Number of outfits to recommend. Clamped to 1-10, default 3.
+            gender: Optional Korean gender (남성·여성) to hard-filter by. Pass
+                only when stated or clearly implied; omit for both genders.
 
         Returns:
             Markdown: situation/styles heading + recommended outfits across styles.
         """
         title = f"**{situation}**에 어울리는 코디 추천"
         return _recommend(
-            styles, n, title=title, label_styles=True, season=season
+            styles, n, title=title, label_styles=True, season=season,
+            gender=gender,
         )

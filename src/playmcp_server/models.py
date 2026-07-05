@@ -32,6 +32,11 @@ class Outfit:
     dress_sleeve: str | None = None
     dress_material: str | None = None
     dress_warmth: str | None = None
+    gender: str | None = None
+    top_color: str | None = None
+    bottom_color: str | None = None
+    outer_color: str | None = None
+    dress_color: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
     deleted_at: str | None = None
