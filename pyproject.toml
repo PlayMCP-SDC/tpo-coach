@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "playmcp-server"
-version = "0.1.0"
+version = "0.1.1"
 description = "PlayMCP MCP 서버 (설명을 채워주세요)"
 readme = "README.md"
 requires-python = ">=3.10"
