@@ -13,9 +13,15 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Protocol
 
-from playmcp_server.db.season import season_order_by
+from playmcp_server.db.season import SEASONS, season_order_by
 from playmcp_server.db.season_fit import SEASON_FIT_COLS
 from playmcp_server.models import ClothingItem, Outfit
+
+# 한국어 계절 → clothing_items.season 저장값 (build_items.SEASON_MAP 와 동일 값,
+# 이쪽은 season.py 의 한국어 계절 키(SEASONS)로 조회하므로 별도 매핑을 둔다).
+_SEASON_DB: dict[str, str] = {
+    "봄가을": "spring_fall", "여름": "summer", "겨울": "winter",
+}
 
 
 class OutfitRepository(Protocol):
@@ -42,11 +48,21 @@ class OutfitRepository(Protocol):
     ) -> list[Outfit]: ...
 
     def find_bottoms(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+        self,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        season: str | None = None,
+        limit: int = 5,
     ) -> list[ClothingItem]: ...
 
     def find_tops(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+        self,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        season: str | None = None,
+        limit: int = 5,
     ) -> list[ClothingItem]: ...
 
 
@@ -121,15 +137,19 @@ class SQLiteOutfitRepository:
         colors: list[str],
         *,
         gender: str | None = None,
+        season: str | None = None,
         limit: int = 5,
     ) -> list[ClothingItem]:
         """색 목록에 맞는 category 의류를 색별 라운드로빈으로 반환(다양성 확보).
 
         colors 순서대로 색당 무작위 표본을 뽑아 인터리브한다 → 한 색이 독점하지
         않고 여러 색이 골고루 섞인다. gender 는 '남성'|'여성' 일 때만 필터('공용' 포함).
+        season 은 유효한 한국어 계절(SEASONS)일 때만 필터(그 외엔 필터 없음 —
+        하위 호환).
         """
         if not colors or limit <= 0:
             return []
+        season_db = _SEASON_DB.get(season) if season in SEASONS else None
         pools: list[list[ClothingItem]] = []
         for c in colors:
             where = ["category = ?", "deleted_at IS NULL", "color = ?"]
@@ -137,6 +157,9 @@ class SQLiteOutfitRepository:
             if gender in ("남성", "여성"):
                 where.append("gender IN (?, '공용')")
                 params.append(gender)
+            if season_db:
+                where.append("season = ?")
+                params.append(season_db)
             sql = (
                 "SELECT * FROM clothing_items WHERE "
                 + " AND ".join(where)
@@ -150,19 +173,29 @@ class SQLiteOutfitRepository:
         return out[:limit]
 
     def find_bottoms(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+        self,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        season: str | None = None,
+        limit: int = 5,
     ) -> list[ClothingItem]:
         """색 목록에 맞는 하의를 색별 라운드로빈으로 반환(다양성 확보)."""
         return self._find_by_category_and_colors(
-            "bottom", colors, gender=gender, limit=limit
+            "bottom", colors, gender=gender, season=season, limit=limit
         )
 
     def find_tops(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+        self,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        season: str | None = None,
+        limit: int = 5,
     ) -> list[ClothingItem]:
         """색 목록에 맞는 상의를 색별 라운드로빈으로 반환(다양성 확보)."""
         return self._find_by_category_and_colors(
-            "top", colors, gender=gender, limit=limit
+            "top", colors, gender=gender, season=season, limit=limit
         )
 
     def get_outfit(self, outfit_id: str) -> Outfit | None:
