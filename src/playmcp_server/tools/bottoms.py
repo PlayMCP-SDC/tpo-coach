@@ -103,7 +103,7 @@ def _recommend_by_color(
     if lines and lines[-1] == "":
         lines.pop()
     if shown_image:
-        lines += ["", f"※ {kind_label} 이미지는 모두 AI로 생성된 이미지입니다."]
+        lines += ["", f"**※ 위 {kind_label} 이미지는 모두 AI로 생성된 이미지입니다.**"]
     return "\n".join(lines)
 
 
