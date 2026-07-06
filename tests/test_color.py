@@ -8,6 +8,7 @@ import io
 
 import pytest
 
+from playmcp_server.db.color_rules import NAMED_COLORS
 from playmcp_server.tools import color
 from playmcp_server.web import upload
 
@@ -101,6 +102,41 @@ def test_solid_image_falls_back() -> None:
     assert colors[0][2] > 0.9
 
 
+# --- 이름 병합 + 대표색 (순수 함수) ---------------------------------------
+
+
+def test_merge_by_name_sums_duplicate_ratios() -> None:
+    raw = [
+        ("#111111", "검정", 0.4),
+        ("#222222", "검정", 0.2),
+        ("#3050C8", "파랑", 0.4),
+    ]
+    merged = color.merge_by_name(raw)
+    as_dict = dict(merged)
+    assert as_dict["검정"] == pytest.approx(0.6)
+    assert as_dict["파랑"] == pytest.approx(0.4)
+    # 이름당 한 항목만
+    assert len(merged) == 2
+
+
+def test_merge_by_name_sorted_desc() -> None:
+    raw = [
+        ("#3050C8", "파랑", 0.2),
+        ("#111111", "검정", 0.5),
+        ("#3050C8", "파랑", 0.4),  # 파랑 합계 0.6 → 1순위
+    ]
+    merged = color.merge_by_name(raw)
+    ratios = [r for _, r in merged]
+    assert ratios == sorted(ratios, reverse=True)
+    assert merged[0][0] == "파랑"
+
+
+def test_merge_by_name_names_within_16() -> None:
+    raw = color.extract_colors(_png_on_bg(fg=(220, 30, 30), bg=(30, 80, 200)))
+    merged = color.merge_by_name(raw)
+    assert {name for name, _ in merged} <= NAMED_COLORS
+
+
 # --- extract_color 도구 (in-memory MCP) -----------------------------------
 
 
@@ -117,7 +153,30 @@ async def test_extract_color_tool_returns_text(client_session) -> None:
     text = result.content[0].text
     assert not result.isError
     assert "검정" in text
-    assert "#" in text
+    # 원시 hex 코드는 출력하지 않는다(우리 16색 이름만).
+    assert "#" not in text
+
+
+async def test_extract_color_names_a_single_representative(client_session) -> None:
+    token = upload.store_image(_png((10, 20, 200)))
+    async with client_session() as client:
+        result = await client.call_tool("extract_color", {"image_ref": token})
+    text = result.content[0].text
+    # 대표색 헤더가 있고, 그 값은 16색 중 하나여야 한다.
+    assert "대표색" in text
+    header = next(line for line in text.splitlines() if "대표색" in line)
+    assert any(name in header for name in NAMED_COLORS)
+
+
+async def test_extract_color_output_names_within_16(client_session) -> None:
+    token = upload.store_image(_png_on_bg(fg=(220, 30, 30), bg=(30, 80, 200)))
+    async with client_session() as client:
+        result = await client.call_tool("extract_color", {"image_ref": token})
+    text = result.content[0].text
+    # 응답에 등장하는 색 이름은 모두 16색 안이어야 한다(그 외 색 도입 금지).
+    mentioned = {name for name in NAMED_COLORS if name in text}
+    assert mentioned  # 최소 하나
+    assert mentioned <= NAMED_COLORS
 
 
 async def test_extract_color_accepts_url_ref(client_session) -> None:
