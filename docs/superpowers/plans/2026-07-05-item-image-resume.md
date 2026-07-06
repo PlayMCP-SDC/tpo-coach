@@ -85,3 +85,15 @@ CLOTHING_DB_PATH=<서빙 db> uv run --extra dev python -c "..."  # recommend_bot
 - 스키마 변경 시 기존 clothing.db 는 **지우고 재빌드**(CREATE TABLE IF NOT EXISTS 는 컬럼 추가 안 함).
 - 서빙 이미지는 로컬 PNG 마스터 → R2 는 WebP(용량 90%↓). URL 확장자 `.webp`, 로컬 존재확인은 `.png`.
 - 라벨 원본(~/Downloads/008)은 삭제됨. 재빌드 필요 시 aihubshell 아닌 **curl 직접 다운로드**(macOS 한글 병합 버그) — `.env` `AIHUB_APIKEY`, filekey 466502~466513.
+
+
+## bottom 트랙 완료 (2026-07-06)
+
+- ✅ 기장별 83장 생성(팬츠·스커트 × 12색 × 숏/미디/롱) — 불량 3장 seed-offset 1 로 재생성
+  (skirt_purple_long 앞뒤중복 · pants_purple_mid 두색 · skirt_black_long 치우침 → 전부 교정)
+- ✅ R2: 구버전 orphan 24개 삭제 + 신버전 83 WebP 업로드(총 1.1MB), `tpo-clothing/items/*.webp`
+- ✅ apply_item_images: 하의 12,350행 image_url = 기장 포함 키(bottom_pants_black_long.webp)
+- ✅ recommend_bottoms 검증: 색+종류+기장 이미지 렌더 + AI 고지
+- ⚠️ **여전히 남은 1건**: tpo-clothing 실제 공개 URL(placeholder pub-TPO-CLOTHING.r2.dev 로 검증).
+  Cloudflare 에서 확인 후 진짜 서빙 DB 에 `apply_item_images --url-base <실제URL>` 재적용.
+- 로컬 마스터 PNG: ~/DressUp-items/imgs/items/ (83장). 다른 카테고리(top/outer/dress)는 미생성.
