@@ -20,9 +20,11 @@
 
 ## 다음 할 일 (순서대로)
 
-1. **상의·아우터 320장 생성** — **jamin 담당**(런팟 — 기존 pod 재시작, 모델 캐시
-   있음). 절차는 설계문서 + `runpod-guide.md`.
-   산출을 `~/DressUp-items/imgs/items/`(로컬 마스터)에 병합.
+1. ✅ **상의·아우터 320장 생성 완료** (2026-07-06, jamin 런팟 A5000, ~5.4초/장).
+   16색×20장 완전 균등, 파일명/무결성 검사 통과, 로컬 마스터
+   `~/DressUp-items/imgs/items/`에 병합 완료(총 403장 = 하의83+상의160+아우터160).
+   옥에 티 2장(선택 재생성 대상): `outer_vest_red_normal`(조끼가 원피스로),
+   `top_top_navy_sleeveless`(한 프레임에 2벌). 급하지 않으면 다음 배치 때 `--seed-offset 1`.
 2. **R2 업로드** — `uv run --extra upload python scripts/upload_item_images.py`
    (PNG→WebP, `tpo-clothing/items/*.webp`). ⚠️ **tpo-clothing 버킷 공개 URL 미확정**
    (기존 미해결): 코드 기본 `--url-base`는 outfits 버킷(`pub-15ec…`)이라 단품엔 부정확.
@@ -45,8 +47,9 @@
 - **하의 트랙(내 방식으로 완결, 유효)**: 83장 생성(팬츠·스커트×12색×숏/미디/롱)·
   불량 교정·R2 WebP 업로드·DB 반영·recommend_bottoms 검증. 로컬 마스터
   `~/DressUp-items/imgs/items/`.
-- **상의·아우터 준비(팀원 방식)**: 매니페스트 빌더+CUDA 러너 main 머지(PR #24),
-  파일럿 10장 mflux 검증 완료(설계문서 참고). 남은 건 본생성.
+- **상의·아우터 320장(팀원 방식) 완결**: `build_items_manifest.py` 320행 →
+  런팟 A5000 diffusers 배치(torch 2.6.0+cu124, ~5.4초/장) → 콘택트시트 전수 검사 →
+  로컬 마스터 병합. 검증 조합·함정은 `runpod-guide.md` 참고. **R2 업로드부터가 남음.**
 
 ## 하의 카탈로그 기록 (스캔-DB 빌더 참고용)
 
