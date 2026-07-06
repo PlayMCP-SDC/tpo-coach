@@ -20,7 +20,8 @@
 
 ## 다음 할 일 (순서대로)
 
-1. **상의·아우터 320장 생성** — 팀원 담당(런팟). 절차는 설계문서 + `runpod-guide.md`.
+1. **상의·아우터 320장 생성** — **jamin 담당**(런팟 — 기존 pod 재시작, 모델 캐시
+   있음). 절차는 설계문서 + `runpod-guide.md`.
    산출을 `~/DressUp-items/imgs/items/`(로컬 마스터)에 병합.
 2. **R2 업로드** — `uv run --extra upload python scripts/upload_item_images.py`
    (PNG→WebP, `tpo-clothing/items/*.webp`). ⚠️ **tpo-clothing 버킷 공개 URL 미확정**
@@ -60,7 +61,7 @@
 
 - jamin pod `promising_maroon_leopard`(RTX A5000) = **Stopped**(GPU 과금 0,
   볼륨 50GB $0.014/hr). 모델 33GB 볼륨에 캐시됨 — 재시작하면 바로 생성 가능.
-  팀원이 자기 pod 로 생성한다면 **Terminate 권장**(볼륨 과금 정리).
+  **320장 본생성에 이 pod 를 쓴다**(jamin 담당) → 생성·회수 끝난 뒤 Terminate.
 - CUDA 파일럿(블라우스 2장) 품질 검증 완료 — 맥 mflux 와 동급, ~5초/장(A5000).
 
 ## 미해결 (통일 결정과 별개)
