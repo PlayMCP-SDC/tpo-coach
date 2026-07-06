@@ -37,7 +37,12 @@ class SQLiteBottomRepository:
         self._conn = conn
 
     def find_bottoms(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+        self,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        limit: int = 5,
+        season: str | None = None,
     ) -> list[ClothingItem]:
         """색 목록에 맞는 하의를 색별 라운드로빈으로 반환(다양성 확보).
 
@@ -45,6 +50,8 @@ class SQLiteBottomRepository:
         않고 여러 색이 골고루 섞인다. gender 는 '남성'|'여성' 일 때만 필터
         ('공용' 포함). bottom_items 의 gender 는 '공용'|'여성' 뿐이라
         gender='남성' 은 사실상 '공용'(바지)만 반환한다 — 의도된 동작.
+        season 이 주어지면(예: '여름') seasons 컬럼(',봄가을,' 형태의 콤마 래핑
+        다중값)에 포함된 행만 남긴다. None/빈 문자열이면 필터 없음(기존 동작).
         """
         if not colors or limit <= 0:
             return []
@@ -55,6 +62,9 @@ class SQLiteBottomRepository:
             if gender in ("남성", "여성"):
                 where.append("gender IN (?, '공용')")
                 params.append(gender)
+            if season:
+                where.append("seasons LIKE ?")
+                params.append(f"%,{season},%")
             sql = (
                 "SELECT * FROM bottom_items WHERE "
                 + " AND ".join(where)

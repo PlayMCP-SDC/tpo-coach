@@ -42,7 +42,12 @@ class OutfitRepository(Protocol):
     ) -> list[Outfit]: ...
 
     def find_tops(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+        self,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        limit: int = 5,
+        season: str | None = None,
     ) -> list[ClothingItem]: ...
 
 
@@ -146,9 +151,19 @@ class SQLiteOutfitRepository:
         return out[:limit]
 
     def find_tops(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+        self,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        limit: int = 5,
+        season: str | None = None,
     ) -> list[ClothingItem]:
-        """색 목록에 맞는 상의를 색별 라운드로빈으로 반환(다양성 확보)."""
+        """색 목록에 맞는 상의를 색별 라운드로빈으로 반환(다양성 확보).
+
+        season 은 이 구 K-Fashion clothing_items 카탈로그에서는 지원하지
+        않는다(계절 어휘가 다름) — 받아서 무시만 한다(공통 Callable 시그니처
+        유지 목적, recommend_bottoms 의 season 필터와 인터페이스 통일).
+        """
         return self._find_by_category_and_colors(
             "top", colors, gender=gender, limit=limit
         )

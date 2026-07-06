@@ -17,9 +17,11 @@ _BCOLS = (
 )
 
 
-def _row(id_: str, *, subcategory: str, color: str, gender: str) -> tuple:
+def _row(
+    id_: str, *, subcategory: str, color: str, gender: str, seasons: str = ",봄가을,"
+) -> tuple:
     return (
-        id_, "bottom", subcategory, color, "미디", gender, ",봄가을,",
+        id_, "bottom", subcategory, color, "미디", gender, seasons,
         f"https://cdn/items/{id_}.webp", "items-gen",
         "2026-07-01T00:00:00", "2026-07-01T00:00:00", None,
     )
@@ -127,6 +129,59 @@ def test_find_bottoms_round_robin_diversity(
     got = bottom_repo.find_bottoms(["검정", "주황"], limit=2)
     assert len(got) == 2
     assert {it.color for it in got} == {"검정", "주황"}
+
+
+@pytest.fixture
+def season_bottom_repo() -> SQLiteBottomRepository:
+    """검정 하의를 기장별(숏/미디/롱)로 갖춘 DB — season 필터 검증용."""
+    conn = sqlite3.connect(":memory:")
+    init_schema(conn)
+    conn.executemany(
+        f"INSERT INTO bottom_items ({_BCOLS}) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+            _row("short1", subcategory="shorts", color="검정", gender="공용",
+                 seasons=",여름,봄가을,"),
+            _row("mid1", subcategory="pants", color="검정", gender="공용",
+                 seasons=",봄가을,"),
+            _row("long1", subcategory="pants", color="검정", gender="공용",
+                 seasons=",봄가을,겨울,"),
+        ],
+    )
+    conn.commit()
+    return SQLiteBottomRepository(conn)
+
+
+def test_find_bottoms_season_summer_only_matches(
+    season_bottom_repo: SQLiteBottomRepository,
+) -> None:
+    got = season_bottom_repo.find_bottoms(["검정"], season="여름")
+    assert {it.id for it in got} == {"short1"}
+
+
+def test_find_bottoms_season_winter_only_matches(
+    season_bottom_repo: SQLiteBottomRepository,
+) -> None:
+    got = season_bottom_repo.find_bottoms(["검정"], season="겨울")
+    assert {it.id for it in got} == {"long1"}
+
+
+def test_find_bottoms_season_springfall_matches_all(
+    season_bottom_repo: SQLiteBottomRepository,
+) -> None:
+    got = season_bottom_repo.find_bottoms(["검정"], season="봄가을")
+    assert {it.id for it in got} == {"short1", "mid1", "long1"}
+
+
+def test_find_bottoms_no_season_filter_returns_all(
+    season_bottom_repo: SQLiteBottomRepository,
+) -> None:
+    assert {it.id for it in season_bottom_repo.find_bottoms(["검정"], season=None)} == {
+        "short1", "mid1", "long1",
+    }
+    assert {it.id for it in season_bottom_repo.find_bottoms(["검정"], season="")} == {
+        "short1", "mid1", "long1",
+    }
 
 
 def test_find_bottoms_maps_row_fields(bottom_repo: SQLiteBottomRepository) -> None:

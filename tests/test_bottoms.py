@@ -19,10 +19,11 @@ _BCOLS = (
 
 
 def _row(
-    id_: str, *, subcategory: str, color: str, gender: str, image_url: str = ""
+    id_: str, *, subcategory: str, color: str, gender: str, image_url: str = "",
+    seasons: str = ",봄가을,",
 ) -> tuple:
     return (
-        id_, "bottom", subcategory, color, "미디", gender, ",봄가을,",
+        id_, "bottom", subcategory, color, "미디", gender, seasons,
         image_url, "items-gen", "2026-07-01T00:00:00", "2026-07-01T00:00:00", None,
     )
 
@@ -111,6 +112,53 @@ async def test_recommend_gender_filter(bottoms_db, client_session) -> None:
     assert "검정" in text and "주황" in text
     # 파랑 여성 스커트는 성별 필터로 제외돼 목록에 없음 (헤더에만 파랑 1회)
     assert text.count("파랑") == 1
+
+
+@pytest.fixture
+def season_bottoms_db(tmp_path, monkeypatch):
+    """파랑 상의 버킷의 무채색(검정=숏)·보색(주황=롱) 하의 DB — season 필터 e2e용.
+
+    검정은 여름/봄가을만, 주황은 봄가을/겨울만 지원하도록 seasons 를 나눠
+    season='여름' → 검정만, season='겨울' → 주황만, 무필터 → 둘 다 나오는지 검증한다.
+    """
+    db = tmp_path / "items_bottom.db"
+    _seed(
+        db,
+        [
+            _row("bk-short", subcategory="shorts", color="검정", gender="공용",
+                 image_url="https://cdn/items/bk_short.webp",
+                 seasons=",여름,봄가을,"),
+            _row("og-long", subcategory="pants", color="주황", gender="공용",
+                 image_url="https://cdn/items/og_long.webp",
+                 seasons=",봄가을,겨울,"),
+        ],
+    )
+    monkeypatch.setenv("BOTTOM_DB_PATH", str(db))
+    bottom_repository.reset_bottom_repository()
+    yield
+    bottom_repository.reset_bottom_repository()
+
+
+@pytest.mark.asyncio
+async def test_recommend_bottoms_season_filter_narrows_results(
+    season_bottoms_db, client_session
+) -> None:
+    async with client_session() as client:
+        summer = await client.call_tool(
+            "recommend_bottoms", {"top_color": "파랑", "season": "여름"}
+        )
+        winter = await client.call_tool(
+            "recommend_bottoms", {"top_color": "파랑", "season": "겨울"}
+        )
+        no_filter = await client.call_tool(
+            "recommend_bottoms", {"top_color": "파랑"}
+        )
+    summer_text = summer.content[0].text
+    winter_text = winter.content[0].text
+    no_filter_text = no_filter.content[0].text
+    assert "bk_short" in summer_text and "og_long" not in summer_text
+    assert "og_long" in winter_text and "bk_short" not in winter_text
+    assert "bk_short" in no_filter_text and "og_long" in no_filter_text
 
 
 @pytest.mark.asyncio
