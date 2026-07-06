@@ -241,16 +241,13 @@ def register_tools(mcp: FastMCP) -> None:
         n: int = _N_DEFAULT,
         gender: _GENDER_FIELD = None,
     ) -> str:
-        """Recommends varied outfit sets (코디) for a situation for TPO Coach(티피오
-        코치).
+        """Recommends outfit sets (코디) for a situation for TPO Coach(티피오 코치).
 
-        Given a free-text situation, infer the Korean styles that fit it (ordered by
-        best fit) and pass them as `styles`, choosing ONLY from the supported styles.
-        Always infer the season from the situation and pass it as `season`
-        (봄가을·여름·겨울) — season-inappropriate coordinations are hard-filtered
-        out. If no season is implied, pass the current season in Korea. The tool
-        samples random outfits across the styles (round-robin). Unsupported styles
-        are ignored; if none are valid, the valid style list is returned.
+        From a free-text situation, infer the fitting supported styles as `styles`
+        and the season as `season` (봄가을·여름·겨울); if none is implied, pass
+        Korea's current season. Season-inappropriate coordinations are filtered
+        out. It samples random outfits across the styles (round-robin). Unsupported
+        styles are ignored; if none are valid, the valid style list is returned.
 
         Args:
             situation: User's situation in free text (e.g. "여름 소개팅"). Echoed only.
