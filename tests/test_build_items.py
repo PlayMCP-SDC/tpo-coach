@@ -50,6 +50,41 @@ def test_parse_type_maps_groups() -> None:
     assert build_items.parse_type("07jumpsuit_01x")[0] == "dress"
 
 
+def test_normalize_length_top_categorical() -> None:
+    # 상의: top_length_type crop/normal/long → 숏/미디/롱
+    def clothes(v):
+        return {"metadata.clothes.top_length_type": v}
+    assert build_items.normalize_length(clothes("crop"), "top", "shirt") == "숏"
+    assert build_items.normalize_length(clothes("normal"), "top", "vest") == "미디"
+    assert build_items.normalize_length(clothes("long"), "top", "sweater") == "롱"
+    assert build_items.normalize_length(clothes("null"), "top", "shirt") is None
+
+
+def test_normalize_length_pants_cm() -> None:
+    # 팬츠: pants_length cm — 반바지<50, 미디 50~87, 롱>=88
+    def c(cm):
+        return {"metadata.pants.pants_length": cm}
+    assert build_items.normalize_length(c("35"), "bottom", "pants") == "숏"
+    assert build_items.normalize_length(c("70"), "bottom", "pants") == "미디"
+    assert build_items.normalize_length(c("91"), "bottom", "pants") == "롱"
+    assert build_items.normalize_length(c("null"), "bottom", "pants") is None
+
+
+def test_normalize_length_skirt_cm() -> None:
+    # 스커트: skirt.length cm — 미니<45, 미디 45~70, 롱>70
+    def c(cm):
+        return {"metadata.skirt.length": cm}
+    assert build_items.normalize_length(c("30"), "bottom", "skirt") == "숏"
+    assert build_items.normalize_length(c("64"), "bottom", "skirt") == "미디"
+    assert build_items.normalize_length(c("85"), "bottom", "skirt") == "롱"
+
+
+def test_normalize_length_none_for_outer_and_dress() -> None:
+    # 아우터·원피스는 신뢰 가능한 기장 라벨 없음 → None
+    assert build_items.normalize_length({}, "outer", "coat") is None
+    assert build_items.normalize_length({}, "dress", "dress") is None
+
+
 def test_parse_type_outer_group() -> None:
     # 71501 실측: coat/jacket/jumper/cardigan 은 zip 이름만 '상의'고
     # type 은 이미 01outer_* group 이다 → outer 로 매핑.

@@ -9,12 +9,17 @@ FastMCP 인스턴스를 in-memory 로 띄워 ClientSession 으로 도구를 호�
 `async with client_session() as client:` 형태로 사용한다.
 """
 
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from playmcp_server.server import mcp
+
+# scripts/ 를 import 가능하게 (tests/test_upload_item_images.py 등)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 @pytest.fixture

@@ -80,6 +80,7 @@ def register_tools(mcp: FastMCP) -> None:
 
         head = f"**{top_color}** 상의에 어울리는 하의 추천"
         lines = [head, ""]
+        shown_image = False
         for i, it in enumerate(items, 1):
             kind = _HTYPE_KR.get(htype.get(it.color or "", ""), "")
             sub = it.subcategory or "하의"
@@ -87,5 +88,9 @@ def register_tools(mcp: FastMCP) -> None:
             line = f"{i}. {it.color} {sub}{tag}"
             if it.image_url and it.image_url.startswith("http"):
                 line += f"\n   ![하의]({it.image_url})"
+                shown_image = True
             lines.append(line)
+        if shown_image:
+            # AI 기본법 표시 요건. recommend.py 의 코디 고지와 문구 통일.
+            lines += ["", "※ 하의 이미지는 모두 AI로 생성된 이미지입니다."]
         return "\n".join(lines)

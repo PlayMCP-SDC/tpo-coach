@@ -70,6 +70,45 @@ def parse_type(type_str: str) -> tuple[str, str]:
     return GROUP_TO_CATEGORY.get(group, group), sub
 
 
+# 기장 정규화 — 종류마다 데이터 형식이 다르다(상의=카테고리, 하의=cm 수치).
+# 통일 3단계 숏|미디|롱 로 접는다(필터용). 경계는 71501 실측 분포 기반.
+_TOP_LEN = {"crop": "숏", "normal": "미디", "long": "롱"}
+
+
+def _bucket(cm: float, short_max: float, midi_max: float) -> str:
+    """cm 수치 → 숏|미디|롱."""
+    if cm < short_max:
+        return "숏"
+    return "미디" if cm <= midi_max else "롱"
+
+
+def normalize_length(clothes: dict, category: str, subcategory: str) -> str | None:
+    """metadata.clothes 에서 기장을 뽑아 숏|미디|롱 로 정규화(없으면 None).
+
+    상의: top_length_type(crop/normal/long) 직매핑.
+    팬츠: pants_length(cm) — 반바지<50, 미디 50~87, 롱>=88.
+    스커트: skirt.length(cm) — 미니<45, 미디 45~70, 롱>70.
+    원피스/아우터: 신뢰 가능한 기장 라벨 없음 → None.
+    """
+    def _cm(key: str) -> float | None:
+        try:
+            v = float(clothes.get(key))
+            return v if v > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    if category == "top":
+        return _TOP_LEN.get(clothes.get("metadata.clothes.top_length_type"))
+    if category == "bottom":
+        if subcategory == "pants":
+            cm = _cm("metadata.pants.pants_length")
+            return _bucket(cm, 50, 87) if cm is not None else None
+        if subcategory == "skirt":
+            cm = _cm("metadata.skirt.length")
+            return _bucket(cm, 45, 70) if cm is not None else None
+    return None
+
+
 def normalize_colors(raw: str | None) -> list[str]:
     """'White,Blue' → ['흰색','파랑'] (우리 16색, 중복 제거·순서 유지)."""
     out: list[str] = []
@@ -114,6 +153,7 @@ def parse_item(doc: dict, *, now: str, url_base: str = "") -> dict:
         "colors": f",{','.join(kr)}," if kr else None,
         "label_color": label_color,
         "season": SEASON_MAP.get(clothes.get("metadata.clothes.season", "")) or None,
+        "length": normalize_length(clothes, category, subcategory),
         "shot": shot,
         "image_url": f"{url_base.rstrip('/')}/{oid}.jpg" if url_base else f"{oid}.jpg",
         "src_path": ds.get("dataset.image_path", "").lstrip("./") or None,
@@ -127,12 +167,14 @@ def parse_item(doc: dict, *, now: str, url_base: str = "") -> dict:
 
 _COLS = (
     "id,name,category,subcategory,gender,color,colors,label_color,season,"
-    "shot,image_url,src_path,width,height,source,created_at,updated_at,deleted_at"
+    "length,shot,image_url,src_path,width,height,source,created_at,updated_at,"
+    "deleted_at"
 )
 _INSERT = (
     f"INSERT OR REPLACE INTO clothing_items ({_COLS}) VALUES ("
     ":id,:name,:category,:subcategory,:gender,:color,:colors,:label_color,:season,"
-    ":shot,:image_url,:src_path,:width,:height,:source,:created_at,:updated_at,NULL)"
+    ":length,:shot,:image_url,:src_path,:width,:height,:source,:created_at,"
+    ":updated_at,NULL)"
 )
 
 

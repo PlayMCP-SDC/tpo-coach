@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS clothing_items (
     colors        TEXT,               -- 정규화 복합색 ',흰색,파랑,' (LIKE 매칭)
     label_color   TEXT,               -- 원본 라벨색 원문 (예: 'Blue,White')
     season        TEXT,               -- spring_fall|summer|winter | NULL
+    length        TEXT,               -- 숏|미디|롱 | NULL (필터용, 종류별 경계 정규화)
     shot          TEXT,               -- wear|front|back
     image_url     TEXT,               -- 버킷 공개 URL 또는 객체 키('{id}.jpg')
     src_path      TEXT,               -- 원천 이미지 상대경로(크롭·업로드용)
