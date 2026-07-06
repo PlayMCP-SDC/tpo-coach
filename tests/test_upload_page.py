@@ -74,6 +74,38 @@ def test_resolve_public_base_none_when_request_has_no_host() -> None:
     assert upload.resolve_public_base(req) is None
 
 
+def test_resolve_public_base_dedupes_comma_separated_forwarded_host() -> None:
+    req = _FakeRequest(
+        {"X-Forwarded-Host": "h.example, h.example", "X-Forwarded-Proto": "https"}
+    )
+    assert upload.resolve_public_base(req) == "https://h.example"
+
+
+def test_resolve_public_base_defaults_to_https_when_forwarded_host_present() -> None:
+    """X-Forwarded-Proto 부재 시 내부 스킴(http)이 아니라 https 로 기본값."""
+    req = _FakeRequest({"X-Forwarded-Host": "coach.example.com"}, scheme="http")
+    assert upload.resolve_public_base(req) == "https://coach.example.com"
+
+
+def test_resolve_public_base_uses_comma_separated_forwarded_proto() -> None:
+    req = _FakeRequest(
+        {"X-Forwarded-Host": "coach.example.com", "X-Forwarded-Proto": "https, https"}
+    )
+    assert upload.resolve_public_base(req) == "https://coach.example.com"
+
+
+def test_resolve_public_base_regression_kakaocloud_duplicated_host() -> None:
+    """실제 배포에서 관측된 버그: 콤마 중복 호스트 + 프로토 헤더 부재."""
+    dup_host = (
+        "main-mcp.playmcp-endpoint.kakaocloud.io,"
+        "main-mcp.playmcp-endpoint.kakaocloud.io"
+    )
+    req = _FakeRequest({"X-Forwarded-Host": dup_host}, scheme="http")
+    result = upload.resolve_public_base(req)
+    assert result == "https://main-mcp.playmcp-endpoint.kakaocloud.io"
+    assert "," not in result
+
+
 # --- /upload 폼 페이지 -------------------------------------------------
 
 

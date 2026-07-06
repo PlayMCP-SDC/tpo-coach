@@ -56,14 +56,25 @@ def get_image_bytes(token: str) -> bytes | None:
     return item[0]
 
 
+def _first(v: str | None) -> str | None:
+    """콤마로 구분된 헤더 값(멀티 프록시 hop)에서 첫 항목만 취한다."""
+    if not v:
+        return v
+    return v.split(",")[0].strip()
+
+
 def resolve_public_base(request: Any | None) -> str | None:
     """도구가 안내할 이 서버의 공개 base URL 을 구한다.
 
     결정 순서(3.2 참고):
     1. env `PUBLIC_BASE_URL` 이 있으면 그것(있을 때만 override).
     2. 없고 `request` 가 있으면 요청 헤더에서 동적 추출:
-       proto = X-Forwarded-Proto(없으면 request.url.scheme),
-       host  = X-Forwarded-Host(없으면 Host) → f"{proto}://{host}".
+       - X-Forwarded-Proto / X-Forwarded-Host / Host 는 여러 프록시 hop 을
+         거치며 콤마로 나열될 수 있어(`"host, host"`) 첫 항목만 사용한다.
+       - host = X-Forwarded-Host(없으면 Host) → 없으면 None.
+       - proto = X-Forwarded-Proto 가 있으면 그 값, 없고 X-Forwarded-Host 가
+         있으면(공개 ingress 뒤라는 뜻) "https" 로 기본값, 그마저 없으면
+         request.url.scheme(내부 스킴) 로 폴백.
     3. 둘 다 없으면 None(stdio 등 요청 컨텍스트 없는 환경).
 
     `request` 는 `.headers`(대소문자 무관 매핑) 와 `.url.scheme` 를 갖는
@@ -77,10 +88,19 @@ def resolve_public_base(request: Any | None) -> str | None:
         return None
 
     headers = request.headers
-    proto = headers.get("X-Forwarded-Proto") or request.url.scheme
-    host = headers.get("X-Forwarded-Host") or headers.get("Host")
+    fwd_host = _first(headers.get("X-Forwarded-Host"))
+    fwd_proto = _first(headers.get("X-Forwarded-Proto"))
+    host = fwd_host or _first(headers.get("Host"))
     if not host:
         return None
+
+    if fwd_proto:
+        proto = fwd_proto
+    elif fwd_host:
+        proto = "https"
+    else:
+        proto = request.url.scheme
+
     return f"{proto}://{host}".rstrip("/")
 
 
