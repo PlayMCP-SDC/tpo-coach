@@ -26,11 +26,14 @@ DB 불필요(조합표 상수 전개). 시드가 파일명 해시라 재실행�
 
 ```bash
 export HF_HOME=/workspace/hf-cache          # 모델 캐시를 볼륨에 (재다운로드 방지)
-pip install "diffusers>=0.37.1" "transformers>=4.51" accelerate safetensors pillow
-# torch 는 PyTorch 템플릿에 이미 CUDA 빌드로 있음.
-# diffusers 는 >=0.37.1 (0.37.0 의 guidance-threshold 버그 회피). PyPI 판에
-# ZImagePipeline 이 없다고 나오면: pip install "git+https://github.com/huggingface/diffusers"
+# ⚠️ torch 업그레이드 필수 — 템플릿의 torch 2.4.1 은 diffusers 0.37 과 비호환 (아래 함정표)
+pip install -U "torch==2.6.0" --index-url https://download.pytorch.org/whl/cu124
+pip uninstall -y torchvision torchaudio    # 2.4.1용 빌드 잔재 제거(우리 파이프라인엔 불필요)
+pip install "diffusers==0.37.1" "transformers>=4.51" accelerate safetensors pillow
 ```
+
+> 2026-07-06 실측 검증 조합: **torch 2.6.0+cu124 + diffusers 0.37.1** (A5000, ~5.4초/장).
+> pip 설치는 컨테이너 디스크라 **pod 를 껐다 켜면 매번 다시** 해야 한다(모델 캐시는 볼륨이라 유지).
 
 ## 3. 스크립트 + 매니페스트 올리기
 
@@ -87,6 +90,7 @@ uv run --extra upload python scripts/upload_item_images.py --images-dir <풀린 
 
 | 함정 | 처리 |
 | --- | --- |
+| **템플릿 torch 2.4.1 + diffusers 0.37 비호환** | ① import 시 `infer_schema(func): Parameter q has unsupported type` (diffusers 가 flash-attn-3 커스텀 op 를 무조건 등록하는데 2.4 의 infer_schema 가 문자열 어노테이션을 못 읽음 — flash-attn 삭제로는 안 풀림) ② 생성 시 `scaled_dot_product_attention() got an unexpected keyword argument 'enable_gqa'` (torch 2.5 에서 추가된 인자). **해법: `pip install -U "torch==2.6.0" --index-url https://download.pytorch.org/whl/cu124`** |
 | fp16 = 검은/NaN 이미지 | `torch.bfloat16` 고정 (러너에 하드코딩) |
 | guidance_scale 기본 5.0 | `guidance_scale=0.0` 명시 (Turbo CFG distill 필수) |
 | num_images_per_prompt>1 diffusers 버그 | 한 장씩 루프 (러너 구조) |
