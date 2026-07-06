@@ -27,10 +27,15 @@
    `outer_vest_red_normal`은 재생성해도 조끼가 아닌 원피스로 나옴 — **"vest" 프롬프트가
    red/navy 등 일부 색에서 원피스로 새는 체질적 약점**(black/beige vest는 정상). 1장이라
    방치. 서빙 이관 때 vest 프롬프트에 "waistcoat, buttoned front" 등 보강 검토.
-2. **R2 업로드** — `uv run --extra upload python scripts/upload_item_images.py`
-   (PNG→WebP, `tpo-clothing/items/*.webp`). ⚠️ **tpo-clothing 버킷 공개 URL 미확정**
-   (기존 미해결): 코드 기본 `--url-base`는 outfits 버킷(`pub-15ec…`)이라 단품엔 부정확.
-   Cloudflare 대시보드에서 Public Development URL 확인 필요.
+2. ✅ **R2 업로드 완료** (2026-07-07). 신규 상의·아우터 320장을 PNG→WebP 변환해
+   `tpo-clothing/items/*.webp` 업로드·검증(버킷 items/ = 404개: 하의83+상의160+아우터160
+   +`4193.jpg` 옛 테스트 잔재 1). 하의 83장은 이미 올라가 있어 재업로드 생략.
+   ⚠️ 잔재 `items/4193.jpg`는 규약 밖이라 서빙 무해 — 정리 여부는 jamin 판단.
+   ⚠️ **tpo-clothing 공개 URL 여전히 미확정** — 서빙(읽기) 단계에서 필요. 코드 기본
+   `--url-base`는 outfits 버킷(`pub-15ec…`)이라 단품엔 부정확. Cloudflare → R2 →
+   tpo-clothing → Settings → Public Development URL 확인 필요.
+   ⚠️ **R2 토큰 롤 권장** — 업로드용 Secret 이 채팅에 평문 노출됨. 다음 생성 배치
+   전까지 R2 쓰기가 필요 없으니 지금 Cloudflare 에서 재발급해도 무방.
 3. **스캔-DB 빌더** (설계문서의 "범위 밖 후속", 이미지 생성 뒤 진행):
    `items/` 폴더 파일명 파싱 → 하의 DB 1개 + 상의 DB 1개(아우터 포함).
    하의 83장(`bottom_{pants|skirt}_{color}_{short|mid|long}.png`)도 같은 4토큰
