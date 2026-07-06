@@ -710,7 +710,11 @@ async def test_by_situation_schema_advertises_gender_enum_not_required(
 
 
 def test_real_db_fit_distribution() -> None:
-    """동봉 DB 의 파생 fit 분포가 설계 문서 실측과 일치하는지 가드."""
+    """AI 생성 이미지 서빙 DB(1,742행, 계절 배타 배정)의 파생 fit 분포 가드.
+
+    각 outfit 은 정확히 하나의 계절에만 배정되므로 세 `>=1` 카운트의 합
+    (582+497+663)이 전체 행 수 1,742 와 일치한다.
+    """
     real = (
         Path(__file__).resolve().parent.parent
         / "src/playmcp_server/data/clothing.db"
@@ -728,7 +732,7 @@ def test_real_db_fit_distribution() -> None:
             f"SELECT SUM({col} >= 1), SUM({col} = 1) {base}"
         ).fetchone()
 
-    assert counts("summer_fit") == (66094, 54790)
-    assert counts("winter_fit") == (16835, 11227)
-    assert counts("springfall_fit") == (145760, 145408)
+    assert counts("summer_fit") == (582, 547)
+    assert counts("winter_fit") == (497, 441)
+    assert counts("springfall_fit") == (663, 663)
     conn.close()
