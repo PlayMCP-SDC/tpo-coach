@@ -1,20 +1,39 @@
-"""recommend_bottoms 도구 동작 검증 (in-memory MCP 세션)."""
+"""recommend_bottoms 도구 동작 검증 (in-memory MCP 세션).
+
+독립 하의 카탈로그(items_bottom.db / bottom_items) 를 대상으로 한다 —
+recommend_tops(K-Fashion clothing_items) 와는 별도 저장소.
+"""
 
 import sqlite3
 
 import pytest
 
-from playmcp_server.db import repository, schema
+from playmcp_server.db import bottom_repository
+from playmcp_server.db.build_bottom_items import init_schema
 from playmcp_server.db.color_rules import NAMED_COLORS
 
-_ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
+_BCOLS = (
+    "id,category,subcategory,color,length,gender,seasons,image_url,source,"
+    "created_at,updated_at,deleted_at"
+)
+
+
+def _row(
+    id_: str, *, subcategory: str, color: str, gender: str, image_url: str = ""
+) -> tuple:
+    return (
+        id_, "bottom", subcategory, color, "미디", gender, ",봄가을,",
+        image_url, "items-gen", "2026-07-01T00:00:00", "2026-07-01T00:00:00", None,
+    )
 
 
 def _seed(db, rows) -> None:
     conn = sqlite3.connect(db)
-    schema.init_schema(conn)
+    init_schema(conn)
     conn.executemany(
-        f"INSERT INTO clothing_items ({_ICOLS}) VALUES (?,?,?,?,?,?,?)", rows
+        f"INSERT INTO bottom_items ({_BCOLS}) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        rows,
     )
     conn.commit()
     conn.close()
@@ -23,31 +42,30 @@ def _seed(db, rows) -> None:
 @pytest.fixture
 def bottoms_db(tmp_path, monkeypatch):
     """파랑 상의 버킷의 하의(검정=무채색·파랑=톤온톤·주황=보색)를 담은 임시 DB."""
-    db = tmp_path / "items.db"
+    db = tmp_path / "items_bottom.db"
     _seed(
         db,
         [
-            ("t1", "n", "top", "남성", "파랑", "셔츠", None),  # 상의 — 안 나와야 함
-            ("bk", "n", "bottom", "남성", "검정", "팬츠", None),  # 무채색
-            ("bl", "n", "bottom", "여성", "파랑", "청바지", None),  # 톤온톤
-            ("og", "n", "bottom", "공용", "주황", "팬츠", None),  # 보색
+            _row("bk", subcategory="pants", color="검정", gender="공용"),  # 무채색
+            _row("bl", subcategory="skirt", color="파랑", gender="여성"),  # 톤온톤
+            _row("og", subcategory="pants", color="주황", gender="공용"),  # 보색
         ],
     )
-    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
-    repository.reset_repository()
+    monkeypatch.setenv("BOTTOM_DB_PATH", str(db))
+    bottom_repository.reset_bottom_repository()
     yield
-    repository.reset_repository()
+    bottom_repository.reset_bottom_repository()
 
 
 @pytest.fixture
 def empty_bottoms_db(tmp_path, monkeypatch):
     """하의가 하나도 없는 DB (no-match 경로용)."""
-    db = tmp_path / "items.db"
-    _seed(db, [("t1", "n", "top", "남성", "파랑", "셔츠", None)])
-    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
-    repository.reset_repository()
+    db = tmp_path / "items_bottom.db"
+    _seed(db, [])
+    monkeypatch.setenv("BOTTOM_DB_PATH", str(db))
+    bottom_repository.reset_bottom_repository()
     yield
-    repository.reset_repository()
+    bottom_repository.reset_bottom_repository()
 
 
 @pytest.mark.asyncio
@@ -84,15 +102,15 @@ async def test_recommend_no_match_message(empty_bottoms_db, client_session) -> N
 
 @pytest.mark.asyncio
 async def test_recommend_gender_filter(bottoms_db, client_session) -> None:
-    # '여성' → 여성(파랑) + 공용(주황) 만, 남성 전용 검정 하의는 제외
+    # '남성' → 공용(검정·주황) 만, 여성 전용 스커트(파랑)는 제외
     async with client_session() as client:
         res = await client.call_tool(
-            "recommend_bottoms", {"top_color": "파랑", "gender": "여성"}
+            "recommend_bottoms", {"top_color": "파랑", "gender": "남성"}
         )
     text = res.content[0].text
-    assert "파랑" in text and "주황" in text
-    # 무채색 버킷은 후보가 없어 빈 버킷 문구, 검정 색상 자체는 등장하면 안 됨
-    assert "검정" not in text
+    assert "검정" in text and "주황" in text
+    # 파랑 여성 스커트는 성별 필터로 제외돼 목록에 없음 (헤더에만 파랑 1회)
+    assert text.count("파랑") == 1
 
 
 @pytest.mark.asyncio
@@ -119,18 +137,15 @@ async def test_recommend_bottoms_schema_advertises_color_enum(client_session) ->
 async def test_recommend_shows_ai_image_disclosure(tmp_path, monkeypatch,
                                                     client_session) -> None:
     # http image_url 이 있는 하의 → 이미지 렌더 → 고지문 노출
-    db = tmp_path / "items.db"
+    db = tmp_path / "items_bottom.db"
     _seed(db, [
-        ("bk", "n", "bottom", "남성", "검정", "팬츠", None),
+        _row(
+            "bk", subcategory="pants", color="검정", gender="공용",
+            image_url="https://cdn/items/bottom_pants_black.webp",
+        ),
     ])
-    conn = sqlite3.connect(db)
-    conn.execute(
-        "UPDATE clothing_items SET image_url='https://cdn/items/bottom_팬츠_black.webp'"
-    )
-    conn.commit()
-    conn.close()
-    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
-    repository.reset_repository()
+    monkeypatch.setenv("BOTTOM_DB_PATH", str(db))
+    bottom_repository.reset_bottom_repository()
     try:
         async with client_session() as client:
             res = await client.call_tool("recommend_bottoms", {"top_color": "파랑"})
@@ -138,4 +153,4 @@ async def test_recommend_shows_ai_image_disclosure(tmp_path, monkeypatch,
         assert "![하의]" in text            # 이미지 렌더됨
         assert "AI로 생성된 이미지" in text   # AI 기본법 고지(코디와 문구 통일)
     finally:
-        repository.reset_repository()
+        bottom_repository.reset_bottom_repository()

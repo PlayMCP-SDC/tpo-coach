@@ -1,9 +1,11 @@
 """색 기반 상의↔하의 추천 도구 (recommend_bottoms · recommend_tops).
 
 color_rules.buckets() 로 기준색의 5개 버킷(무채색·톤온톤·유사색·보색·베이직)을
-조회한 뒤, 각 버킷의 색으로 반대편 카탈로그(clothing_items)를 독립적으로 조회해
-버킷별로 묶어서 낸다. 버킷 사이에 후보를 채워 넣지 않으며, 후보가 없는 버킷은
-"조건에 맞는 상품 없음"으로 표시한다(설계: docs/color-recommendation-buckets.md).
+조회한 뒤, 각 버킷의 색으로 반대편 카탈로그를 독립적으로 조회해 버킷별로 묶어서
+낸다. 버킷 사이에 후보를 채워 넣지 않으며, 후보가 없는 버킷은 "조건에 맞는
+상품 없음"으로 표시한다(설계: docs/color-recommendation-buckets.md).
+recommend_bottoms 는 독립 하의 카탈로그(items_bottom.db/bottom_items) 를,
+recommend_tops 는 아직 상의 카탈로그가 없어 K-Fashion clothing_items 를 쓴다.
 색은 사용자가 직접 주거나 extract_color 로 뽑은 값을 넘기면 된다.
 """
 
@@ -16,6 +18,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from playmcp_server.db.bottom_repository import get_bottom_repository
 from playmcp_server.db.color_rules import BUCKET_ORDER, NAMED_COLORS, buckets
 from playmcp_server.db.repository import get_repository
 from playmcp_server.models import ClothingItem
@@ -154,7 +157,7 @@ def register_tools(mcp: FastMCP) -> None:
             top_color,
             gender=gender,
             kind_label="하의",
-            find_opposite=get_repository().find_bottoms,
+            find_opposite=get_bottom_repository().find_bottoms,
         )
 
     @mcp.tool(

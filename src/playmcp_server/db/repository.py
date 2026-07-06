@@ -41,10 +41,6 @@ class OutfitRepository(Protocol):
         gender: str | None = None,
     ) -> list[Outfit]: ...
 
-    def find_bottoms(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
-    ) -> list[ClothingItem]: ...
-
     def find_tops(
         self, colors: list[str], *, gender: str | None = None, limit: int = 5
     ) -> list[ClothingItem]: ...
@@ -148,14 +144,6 @@ class SQLiteOutfitRepository:
             it for grp in zip_longest(*pools) for it in grp if it is not None
         ]
         return out[:limit]
-
-    def find_bottoms(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
-    ) -> list[ClothingItem]:
-        """색 목록에 맞는 하의를 색별 라운드로빈으로 반환(다양성 확보)."""
-        return self._find_by_category_and_colors(
-            "bottom", colors, gender=gender, limit=limit
-        )
 
     def find_tops(
         self, colors: list[str], *, gender: str | None = None, limit: int = 5

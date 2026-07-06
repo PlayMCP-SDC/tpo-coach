@@ -42,5 +42,6 @@ htmlcov/
 # ---- oh-my-claudecode 내부 상태 (커밋하지 않음) ----
 .omc/
 
-# outfits DB 는 R2 배포 (fetch_db 로 내려받음) — git 에 커밋하지 않는다
+# outfits/하의 DB 는 R2 배포 (fetch_db 로 내려받음) — git 에 커밋하지 않는다
 src/playmcp_server/data/clothing.db
+src/playmcp_server/data/items_bottom.db
