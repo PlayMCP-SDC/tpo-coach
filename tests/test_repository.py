@@ -187,6 +187,7 @@ def _repo_with(rows):
 # --- clothing_items (개별 의류) : get_item / find_bottoms ---
 
 _ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
+_ICOLS_SEASON = "id,name,category,gender,color,subcategory,season,deleted_at"
 
 
 @pytest.fixture
@@ -316,6 +317,65 @@ def test_find_tops_excludes_bottoms_of_same_color(
 ) -> None:
     # bk1 은 검정 '하의' — 검정으로 조회해도 상의만(없으면 빈 목록) 나와야 함
     assert items_repo.find_tops(["검정"]) == []
+
+
+# --- clothing_items : season 필터 ---
+
+
+@pytest.fixture
+def seasonal_items_repo() -> SQLiteOutfitRepository:
+    """같은 색이라도 계절이 다른 하의/상의를 담은 저장소(계절 필터 검증용)."""
+    conn = sqlite3.connect(":memory:")
+    schema.init_schema(conn)
+    conn.executemany(
+        f"INSERT INTO clothing_items ({_ICOLS_SEASON}) VALUES (?,?,?,?,?,?,?,?)",
+        [
+            # id, name, category, gender, color, subcategory, season, deleted_at
+            ("bk_sf", "n", "bottom", "남성", "검정", "팬츠", "spring_fall", None),
+            ("bk_su", "n", "bottom", "남성", "검정", "반바지", "summer", None),
+            ("bk_wi", "n", "bottom", "남성", "검정", "팬츠", "winter", None),
+            ("t_sf", "n", "top", "남성", "흰색", "셔츠", "spring_fall", None),
+            ("t_su", "n", "top", "남성", "흰색", "반팔티", "summer", None),
+        ],
+    )
+    conn.commit()
+    return SQLiteOutfitRepository(conn)
+
+
+def test_find_bottoms_filters_by_season(
+    seasonal_items_repo: SQLiteOutfitRepository,
+) -> None:
+    got = seasonal_items_repo.find_bottoms(["검정"], season="여름")
+    assert {it.id for it in got} == {"bk_su"}
+
+
+def test_find_bottoms_no_season_returns_all_seasons(
+    seasonal_items_repo: SQLiteOutfitRepository,
+) -> None:
+    got = seasonal_items_repo.find_bottoms(["검정"])
+    assert {it.id for it in got} == {"bk_sf", "bk_su", "bk_wi"}
+
+
+def test_find_bottoms_unknown_season_no_filter(
+    seasonal_items_repo: SQLiteOutfitRepository,
+) -> None:
+    # 미지원 계절 문자열은 필터 없이 전부 반환(하위 호환)
+    got = seasonal_items_repo.find_bottoms(["검정"], season="장마")
+    assert {it.id for it in got} == {"bk_sf", "bk_su", "bk_wi"}
+
+
+def test_find_tops_filters_by_season(
+    seasonal_items_repo: SQLiteOutfitRepository,
+) -> None:
+    got = seasonal_items_repo.find_tops(["흰색"], season="봄가을")
+    assert {it.id for it in got} == {"t_sf"}
+
+
+def test_find_tops_no_season_returns_all_seasons(
+    seasonal_items_repo: SQLiteOutfitRepository,
+) -> None:
+    got = seasonal_items_repo.find_tops(["흰색"])
+    assert {it.id for it in got} == {"t_sf", "t_su"}
 
 
 def test_sample_applies_season_filter() -> None:

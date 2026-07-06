@@ -18,9 +18,12 @@ from pydantic import Field
 
 from playmcp_server.db.color_rules import BUCKET_ORDER, NAMED_COLORS, buckets
 from playmcp_server.db.repository import get_repository
+from playmcp_server.db.season import resolve_season
 from playmcp_server.models import ClothingItem
 
 _COLORS = sorted(NAMED_COLORS)
+# enum·설명 공용 단일 출처 (recommend.py 의 _SEASON_LIST 와 동일)
+_SEASON_LIST = ["봄가을", "여름", "겨울"]
 
 _BUCKET_LABEL: dict[str, str] = {
     "neutral": "무채색",
@@ -29,6 +32,19 @@ _BUCKET_LABEL: dict[str, str] = {
     "complementary": "보색",
     "basic": "베이직",
 }
+
+_SEASON_FIELD = Annotated[
+    str | None,
+    Field(
+        description=(
+            "Optional Korean season to hard-filter by. Choose ONLY from: "
+            + ", ".join(_SEASON_LIST)
+            + ". If omitted, the server defaults to the current season "
+            "in Korea (KST)."
+        ),
+        json_schema_extra={"enum": [*_SEASON_LIST, None]},
+    ),
+]
 
 
 def _format_items(
@@ -51,17 +67,19 @@ def _recommend_by_color(
     base_color: str,
     *,
     gender: str,
+    season: str,
     kind_label: str,
     find_opposite: Callable[..., list[ClothingItem]],
 ) -> str:
     """공통 로직: 기준색 → 5버킷 → 버킷별 독립 조회 → 버킷별 마크다운.
 
     버킷마다 색상별 대표 1점씩만 노출한다(그 색이 반대편 카탈로그에 실제로
-    존재하고 gender 필터를 통과할 때). 추천 개수는 버킷의 색 구성이 정한다.
+    존재하고 gender·season 필터를 통과할 때). 추천 개수는 버킷의 색 구성이 정한다.
 
     Args:
         base_color: 기준 색(상의색이면 하의를 찾고, 하의색이면 상의를 찾는다).
         gender: '남성'|'여성' 또는 빈 문자열(필터 없음).
+        season: 확정된 한국어 계절(봄가을|여름|겨울) — 하드 필터.
         kind_label: 결과로 보여줄 의류 종류 한글 라벨('하의'|'상의').
         find_opposite: repository.find_bottoms 또는 find_tops (색 목록 → 아이템).
     """
@@ -77,7 +95,7 @@ def _recommend_by_color(
         if colors:
             # 버킷의 색 수만큼 요청 → 색별 라운드로빈. 색당 대표 1점만 남긴다.
             candidates = find_opposite(
-                list(colors), gender=gender or None, limit=len(colors)
+                list(colors), gender=gender or None, season=season, limit=len(colors)
             )
             used_colors: set[str] = set()
             for it in candidates:
@@ -128,6 +146,7 @@ def register_tools(mcp: FastMCP) -> None:
             ),
         ],
         gender: str = "",
+        season: _SEASON_FIELD = None,
     ) -> str:
         """Recommends bottoms that match a top color for TPO Coach(티피오 코치).
 
@@ -139,11 +158,13 @@ def register_tools(mcp: FastMCP) -> None:
         from one another; an empty bucket is shown as such. Pass the top's
         dominant color as one of the 16 supported colors: if you can see the
         image directly, decide the color yourself and pass it here; otherwise
-        call extract_color first. Optionally filter by gender.
+        call extract_color first. Optionally filter by gender and season.
 
         Args:
             top_color: Top's dominant color, one of the 16 supported Korean colors.
             gender: '남성' or '여성' to filter; empty = both.
+            season: Optional Korean season, one of 봄가을·여름·겨울.
+                Defaults to the current season in Korea when omitted.
 
         Returns:
             Markdown listing recommended bottoms grouped by color-harmony bucket.
@@ -153,6 +174,7 @@ def register_tools(mcp: FastMCP) -> None:
         return _recommend_by_color(
             top_color,
             gender=gender,
+            season=resolve_season(season),
             kind_label="하의",
             find_opposite=get_repository().find_bottoms,
         )
@@ -175,6 +197,7 @@ def register_tools(mcp: FastMCP) -> None:
             ),
         ],
         gender: str = "",
+        season: _SEASON_FIELD = None,
     ) -> str:
         """Recommends tops that match a bottom color for TPO Coach(티피오 코치).
 
@@ -186,12 +209,14 @@ def register_tools(mcp: FastMCP) -> None:
         backfilled from one another; an empty bucket is shown as such. Pass the
         bottom's dominant color as one of the 16 supported colors: if you can see
         the image directly, decide the color yourself and pass it here; otherwise
-        call extract_color first. Optionally filter by gender.
+        call extract_color first. Optionally filter by gender and season.
 
         Args:
             bottom_color: Bottom's dominant color, one of the 16 supported
                 Korean colors.
             gender: '남성' or '여성' to filter; empty = both.
+            season: Optional Korean season, one of 봄가을·여름·겨울.
+                Defaults to the current season in Korea when omitted.
 
         Returns:
             Markdown listing recommended tops grouped by color-harmony bucket.
@@ -201,6 +226,7 @@ def register_tools(mcp: FastMCP) -> None:
         return _recommend_by_color(
             bottom_color,
             gender=gender,
+            season=resolve_season(season),
             kind_label="상의",
             find_opposite=get_repository().find_tops,
         )
