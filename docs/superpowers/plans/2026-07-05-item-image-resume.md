@@ -30,12 +30,12 @@
 
 ## 방향 전환 (2026-07-05) — 기장을 이미지 축으로 추가
 
-형 요청: 색만이 아니라 **기장별로도** 이미지 구분(바지/치마 긴·짧은). 커밋 `09263ce`
+팀원 요청: 색만이 아니라 **기장별로도** 이미지 구분(바지/치마 긴·짧은). 커밋 `09263ce`
 (item_key/item_prompt/iter_manifest_rows/apply 에 length 파라미터, 192 테스트 통과).
 
 - **새 매니페스트**: `~/DressUp-items/manifest_bottom.csv` = **83행** (기장별 72 + 기장NULL 대체 11)
 - **재생성 중**: 색만 24장(구버전) 로컬 삭제, 83장(기장 포함) 새로 생성. jamin 맥 ~600초/장
-  = ~13h (정상 가중치로 고정, 스왑 아닌 순수 연산). 빨리 하려면 형 맥(~40초).
+  = ~13h (정상 가중치로 고정, 스왑 아닌 순수 연산). 빨리 하려면 팀원 맥(~40초).
 - **⚠️ R2 정리 대기**: `tpo-clothing` 에 **구버전 webp 24개**(색만, `bottom_pants_black.webp` 등)가
   orphan 으로 남아있음 → **신버전(기장 `_short/_mid/_long`) 업로드 시점에 함께 삭제**하기로 함.
 - 신버전 업로드 후 `apply_item_images` 재적용(기장 키) + 서빙 URL 확정.
@@ -63,7 +63,7 @@ uv run python -m playmcp_server.db.build_item_manifest \
 ### 3. 업로드 → 서빙 반영 → 확인 (24장 다 나온 뒤)
 ```bash
 uv run --extra upload python scripts/upload_item_images.py --images-dir ~/DressUp-items/imgs
-# 형 build_serving_db 산출물(또는 clothing.db)에 반영
+# 팀원의 build_serving_db 산출물(또는 clothing.db)에 반영
 uv run python -m playmcp_server.db.apply_item_images \
   --db <서빙 clothing.db> --images-dir ~/DressUp-items/imgs
 # 확인
@@ -74,11 +74,11 @@ CLOTHING_DB_PATH=<서빙 db> uv run --extra dev python -c "..."  # recommend_bot
 `feat/clothing-item-images` → main (이미지 파이프라인 + 기장 + 스타일 뼈대 묶어서).
 아직 origin 에 push 안 함 — 로컬 커밋만 있음.
 
-## 형과 협의 (대기 중)
+## 팀원과 협의 (대기 중)
 
-1. **스타일→대표색 확정 데이터**: 형이 outfits 로 "스타일별 (색→등장수)" 집계 제공 → `style_colors.STYLE_ACCENT_COLORS` 잠정값 교체. (도출 절차: `style_colors.py` 하단)
-2. **스타일은 71501 개별 의류 라벨엔 없음** 공유 (근거: 원본 라벨 실측). 개별 아이템은 스타일→대표색 번역 우회, 코디는 형 쪽 진짜 스타일 라벨.
-3. **추천 로직**에 색+기장+스타일 필터 얹기 — 형의 추천 시나리오 확정 후.
+1. **스타일→대표색 확정 데이터**: 팀원이 outfits 로 "스타일별 (색→등장수)" 집계 제공 → `style_colors.STYLE_ACCENT_COLORS` 잠정값 교체. (도출 절차: `style_colors.py` 하단)
+2. **스타일은 71501 개별 의류 라벨엔 없음** 공유 (근거: 원본 라벨 실측). 개별 아이템은 스타일→대표색 번역 우회, 코디는 팀원 쪽 진짜 스타일 라벨.
+3. **추천 로직**에 색+기장+스타일 필터 얹기 — 팀원의 추천 시나리오 확정 후.
 
 ## 주의점 (리뷰/실측에서 나온 것)
 
