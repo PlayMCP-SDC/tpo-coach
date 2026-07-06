@@ -31,11 +31,18 @@
    `tpo-clothing/items/*.webp` 업로드·검증(버킷 items/ = 404개: 하의83+상의160+아우터160
    +`4193.jpg` 옛 테스트 잔재 1). 하의 83장은 이미 올라가 있어 재업로드 생략.
    ⚠️ 잔재 `items/4193.jpg`는 규약 밖이라 서빙 무해 — 정리 여부는 jamin 판단.
-   ⚠️ **tpo-clothing 공개 URL 여전히 미확정** — 서빙(읽기) 단계에서 필요. 코드 기본
-   `--url-base`는 outfits 버킷(`pub-15ec…`)이라 단품엔 부정확. Cloudflare → R2 →
-   tpo-clothing → Settings → Public Development URL 확인 필요.
    ⚠️ **R2 토큰 롤 권장** — 업로드용 Secret 이 채팅에 평문 노출됨. 다음 생성 배치
    전까지 R2 쓰기가 필요 없으니 지금 Cloudflare 에서 재발급해도 무방.
+2-b. ✅ **tpo-clothing 공개 URL 확정** (2026-07-07):
+   **`https://pub-7c064d244eba466f91a26ad935d358ff.r2.dev`** (jamin 계정 e205cb1a).
+   end-to-end 검증: 하의·상의·아우터 403장 전부 이 URL 로 200/image/webp 서빙 확인.
+   ⚠️ **버킷 2개 구분(혼동 금지)**:
+   - `pub-7c06…` = **tpo-clothing** = 단품(bottom/top/outer) 이미지. **아이템 서빙은 이 URL.**
+   - `pub-15ec…` = outfits/DB 배포 버킷(다른 계정). `db_manifest.json` DB 다운로드가 여기.
+     신규 상의는 이 버킷에 **없음(404)** — 절대 아이템 url-base 로 쓰지 말 것.
+   ⚠️ **코드 수정 지점**: `src/playmcp_server/db/apply_item_images.py` 의 `--url-base`
+     기본값이 `pub-15ec…`(outfits)로 잘못 박혀 있음 → 아이템 서빙 반영 시 반드시
+     `pub-7c06…`으로 지정/수정. (scan-DB 이관에서 처리)
 3. **스캔-DB 빌더** (설계문서의 "범위 밖 후속", 이미지 생성 뒤 진행):
    `items/` 폴더 파일명 파싱 → 하의 DB 1개 + 상의 DB 1개(아우터 포함).
    하의 83장(`bottom_{pants|skirt}_{color}_{short|mid|long}.png`)도 같은 4토큰
