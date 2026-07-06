@@ -12,10 +12,15 @@ from __future__ import annotations
 import io
 from urllib.parse import urlparse
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
-from playmcp_server.web.upload import get_image_bytes
+from playmcp_server.web.upload import get_image_bytes, resolve_public_base
+
+_NO_UPLOAD_SUPPORT = (
+    "이 환경에선 사진 업로드가 지원되지 않습니다. 옷의 대표색을 16색 중 하나로 "
+    "직접 알려주세요."
+)
 
 _NOT_FOUND = (
     "이미지를 찾을 수 없습니다(만료되었거나 잘못된 링크). 다시 업로드해 주세요."
@@ -200,3 +205,50 @@ def register_tools(mcp: FastMCP) -> None:
         for i, (name, ratio) in enumerate(merged, 1):
             lines.append(f"{i}. {name} ({ratio * 100:.0f}%)")
         return "\n".join(lines)
+
+    @mcp.tool(
+        annotations=ToolAnnotations(
+            title="Request image upload link",
+            readOnlyHint=True,
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=False,  # 외부 API 호출 없음 — 자체 업로드 페이지 링크만
+        )
+    )
+    def request_image_upload(ctx: Context) -> str:
+        """Gives the user a link to upload a garment photo, for TPO Coach(티피오 코치).
+
+        Use this ONLY when the calling host cannot directly see/read images
+        (e.g. text-only chat hosts). It returns a markdown guide pointing the
+        user to this server's /upload page, where they can upload a clothing
+        photo and get back an image link; the user then pastes that link into
+        the chat so it can be passed to extract_color. If the caller can
+        already see the image itself, skip this tool entirely and just decide
+        the garment's dominant color (one of the 16 supported colors) directly,
+        passing it straight to recommend_bottoms or recommend_tops. Takes no
+        user-facing arguments. If this server's public address cannot be
+        determined (e.g. local stdio run with no HTTP request context), it
+        returns a fallback message asking the user to state the color directly
+        instead.
+
+        Returns:
+            Markdown text: either the upload link + 3-step guide, or a
+            fallback message asking for the color directly.
+        """
+        request = None
+        try:
+            request = getattr(getattr(ctx, "request_context", None), "request", None)
+        except Exception:
+            request = None
+
+        base = resolve_public_base(request)
+        if base is None:
+            return _NO_UPLOAD_SUPPORT
+
+        return (
+            "📷 **사진으로 색 알아보기**\n\n"
+            f"① 아래 링크를 열어주세요: {base}/upload\n"
+            "② 옷 사진을 업로드하세요\n"
+            "③ 나온 링크를 이 채팅에 붙여넣어 주세요\n\n"
+            "(약 10분 후 자동 만료됩니다)"
+        )

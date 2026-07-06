@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import secrets
 import time
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
@@ -54,6 +56,34 @@ def get_image_bytes(token: str) -> bytes | None:
     return item[0]
 
 
+def resolve_public_base(request: Any | None) -> str | None:
+    """도구가 안내할 이 서버의 공개 base URL 을 구한다.
+
+    결정 순서(3.2 참고):
+    1. env `PUBLIC_BASE_URL` 이 있으면 그것(있을 때만 override).
+    2. 없고 `request` 가 있으면 요청 헤더에서 동적 추출:
+       proto = X-Forwarded-Proto(없으면 request.url.scheme),
+       host  = X-Forwarded-Host(없으면 Host) → f"{proto}://{host}".
+    3. 둘 다 없으면 None(stdio 등 요청 컨텍스트 없는 환경).
+
+    `request` 는 `.headers`(대소문자 무관 매핑) 와 `.url.scheme` 를 갖는
+    아무 객체여도 된다(테스트에서는 Starlette Request 대신 가짜 객체 사용 가능).
+    """
+    env_base = os.environ.get("PUBLIC_BASE_URL")
+    if env_base:
+        return env_base.rstrip("/")
+
+    if request is None:
+        return None
+
+    headers = request.headers
+    proto = headers.get("X-Forwarded-Proto") or request.url.scheme
+    host = headers.get("X-Forwarded-Host") or headers.get("Host")
+    if not host:
+        return None
+    return f"{proto}://{host}".rstrip("/")
+
+
 def _process_image(raw: bytes) -> bytes:
     """검증 + EXIF 제거 + 리사이즈 + JPEG 재인코딩. 이미지가 아니면 ValueError."""
     from PIL import Image, ImageOps
@@ -77,22 +107,98 @@ def _process_image(raw: bytes) -> bytes:
     return buf.getvalue()
 
 
+_STYLE = """
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center;
+    justify-content: center; padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: #f4f5f7; color: #1c1e21;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #16171a; color: #f0f0f0; }
+    .card { background: #232427 !important; }
+    .link-box { background: #1c1d20 !important; border-color: #3a3b3e !important; }
+  }
+  .card {
+    width: 100%; max-width: 420px; background: #fff; border-radius: 16px;
+    padding: 28px 24px; box-shadow: 0 4px 20px rgba(0,0,0,.08);
+  }
+  h1 { font-size: 1.25rem; margin: 0 0 18px; text-align: center; }
+  .file-input {
+    display: block; width: 100%; padding: 14px; margin-bottom: 14px;
+    border: 2px dashed #c7cad1; border-radius: 10px; font-size: 1rem;
+  }
+  button, .btn {
+    display: block; width: 100%; padding: 14px; font-size: 1.05rem;
+    font-weight: 600; border: none; border-radius: 10px;
+    background: #2563eb; color: #fff; cursor: pointer;
+  }
+  button:active, .btn:active { background: #1d4ed8; }
+  .hint { font-size: .85rem; color: #6b7280; text-align: center; margin-top: 16px; }
+  .steps {
+    font-size: .9rem; line-height: 1.6; margin: 0 0 18px;
+    padding-left: 0; list-style: none;
+  }
+  .steps li { margin-bottom: 4px; }
+  .link-box {
+    display: block; width: 100%; padding: 12px; margin-bottom: 14px;
+    background: #f4f5f7; border: 1px solid #e2e4e8; border-radius: 10px;
+    font-size: .85rem; word-break: break-all; font-family: ui-monospace, monospace;
+  }
+  .copy-btn { margin-bottom: 14px; }
+  .copied { background: #16a34a !important; }
+</style>
+"""
+
 _UPLOAD_FORM = (
-    '<!doctype html><meta charset="utf-8">'
+    "<!doctype html><meta charset=\"utf-8\">"
     '<meta name="viewport" content="width=device-width,initial-scale=1">'
-    "<h3>TPO Coach — 이미지 업로드</h3>"
+    "<title>TPO Coach — 이미지 업로드</title>"
+    f"{_STYLE}"
+    '<div class="card">'
+    "<h1>👕 TPO Coach 사진 업로드</h1>"
+    '<ol class="steps">'
+    "<li>① 옷 사진을 선택하세요</li>"
+    "<li>② 업로드 버튼을 누르세요</li>"
+    "<li>③ 나온 링크를 채팅에 붙여넣으세요</li>"
+    "</ol>"
     '<form method="post" enctype="multipart/form-data">'
-    '<input type="file" name="f" accept="image/*" required> '
-    "<button>업로드</button></form>"
-    "<p>사진은 분석 후 즉시 삭제됩니다(약 10분 후 자동 만료).</p>"
+    '<input class="file-input" type="file" name="f" accept="image/*" required>'
+    "<button>업로드</button>"
+    "</form>"
+    '<p class="hint">분석 후 즉시 삭제 · 약 10분 후 자동 만료</p>'
+    "</div>"
 )
 
 
 def _result_html(url: str) -> str:
     return (
-        '<!doctype html><meta charset="utf-8">'
-        "<p>아래 링크를 복사해 채팅에 붙여넣으세요(약 10분 후 만료):</p>"
-        f"<code>{url}</code>"
+        "<!doctype html><meta charset=\"utf-8\">"
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        "<title>TPO Coach — 업로드 완료</title>"
+        f"{_STYLE}"
+        '<div class="card">'
+        "<h1>✅ 업로드 완료</h1>"
+        "<p>이 링크를 복사해 채팅에 붙여넣으세요:</p>"
+        f'<code class="link-box" id="img-url">{url}</code>'
+        '<button type="button" class="btn copy-btn" id="copy-btn" '
+        "onclick=\""
+        "navigator.clipboard.writeText(document.getElementById('img-url').textContent)"
+        ".then(function(){"
+        "var b=document.getElementById('copy-btn');"
+        "b.textContent='복사됨 ✓';b.classList.add('copied');"
+        "setTimeout(function(){b.textContent='복사하기';b.classList.remove('copied');},2000);"
+        "}).catch(function(){"
+        "var b=document.getElementById('copy-btn');"
+        "b.textContent='복사 실패 — 직접 선택해 주세요';"
+        "});"
+        "\">복사하기</button>"
+        '<p class="hint">약 10분 후 자동 만료·삭제됩니다</p>'
+        "</div>"
     )
 
 

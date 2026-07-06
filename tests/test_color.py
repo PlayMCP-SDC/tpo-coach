@@ -191,3 +191,34 @@ async def test_extract_color_not_found(client_session) -> None:
     async with client_session() as client:
         result = await client.call_tool("extract_color", {"image_ref": "missing"})
     assert "찾을 수 없습니다" in result.content[0].text
+
+
+# --- request_image_upload 도구 (in-memory MCP) -----------------------------
+
+
+async def test_request_image_upload_listed(client_session) -> None:
+    async with client_session() as client:
+        result = await client.list_tools()
+    assert "request_image_upload" in {t.name for t in result.tools}
+
+
+async def test_request_image_upload_returns_link_when_env_set(
+    client_session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.test")
+    async with client_session() as client:
+        result = await client.call_tool("request_image_upload", {})
+    text = result.content[0].text
+    assert not result.isError
+    assert "https://example.test/upload" in text
+
+
+async def test_request_image_upload_fallback_without_env_or_request(
+    client_session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    async with client_session() as client:
+        result = await client.call_tool("request_image_upload", {})
+    text = result.content[0].text
+    assert not result.isError
+    assert "지원되지 않습니다" in text
