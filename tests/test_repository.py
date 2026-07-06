@@ -184,10 +184,9 @@ def _repo_with(rows):
     return SQLiteOutfitRepository(conn)
 
 
-# --- clothing_items (개별 의류) : get_item / find_bottoms ---
+# --- clothing_items (개별 의류) : get_item ---
 
 _ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
-_ICOLS_SEASON = "id,name,category,gender,color,subcategory,season,deleted_at"
 
 
 @pytest.fixture
@@ -228,154 +227,6 @@ def test_get_item_missing(items_repo: SQLiteOutfitRepository) -> None:
 
 def test_get_item_excludes_soft_deleted(items_repo: SQLiteOutfitRepository) -> None:
     assert items_repo.get_item("del") is None
-
-
-def test_find_bottoms_by_color(items_repo: SQLiteOutfitRepository) -> None:
-    got = items_repo.find_bottoms(["검정"])
-    # 상의(t1)·삭제행(del)은 제외, 검정 하의만
-    assert {it.id for it in got} == {"bk1", "bk2"}
-    assert all(it.category == "bottom" and it.color == "검정" for it in got)
-
-
-def test_find_bottoms_excludes_tops_of_same_color(
-    items_repo: SQLiteOutfitRepository,
-) -> None:
-    # t1 은 파랑 '상의' — 파랑으로 조회해도 하의만 나와야 함
-    assert {it.id for it in items_repo.find_bottoms(["파랑"])} == {"bl1", "bl2"}
-
-
-def test_find_bottoms_unknown_color_empty(
-    items_repo: SQLiteOutfitRepository,
-) -> None:
-    assert items_repo.find_bottoms(["빨강"]) == []
-
-
-def test_find_bottoms_no_colors_empty(items_repo: SQLiteOutfitRepository) -> None:
-    assert items_repo.find_bottoms([]) == []
-
-
-def test_find_bottoms_nonpositive_limit_empty(
-    items_repo: SQLiteOutfitRepository,
-) -> None:
-    assert items_repo.find_bottoms(["검정"], limit=0) == []
-    assert items_repo.find_bottoms(["검정"], limit=-1) == []
-
-
-def test_find_bottoms_respects_limit(items_repo: SQLiteOutfitRepository) -> None:
-    assert len(items_repo.find_bottoms(["검정"], limit=1)) == 1
-
-
-def test_find_bottoms_gender_filter(items_repo: SQLiteOutfitRepository) -> None:
-    # '여성' → 여성 + 공용 포함, 남성 제외
-    assert {it.id for it in items_repo.find_bottoms(["파랑"], gender="여성")} == {
-        "bl1",
-        "bl2",
-    }
-    # '남성' → 남성만(파랑엔 공용 bl2 도 있어야?) — bl2 는 공용이므로 남성 필터에도 포함
-    assert {it.id for it in items_repo.find_bottoms(["파랑"], gender="남성")} == {
-        "bl2",
-    }
-    # 검정: 남성 bk1 + (공용 없음) → bk1 만
-    assert {it.id for it in items_repo.find_bottoms(["검정"], gender="남성")} == {
-        "bk1",
-    }
-
-
-def test_find_bottoms_empty_gender_no_filter(
-    items_repo: SQLiteOutfitRepository,
-) -> None:
-    # '' / None 은 성별 필터 없이 전부(여성 bl1 + 공용 bl2)
-    assert {it.id for it in items_repo.find_bottoms(["파랑"], gender="")} == {
-        "bl1",
-        "bl2",
-    }
-    assert {it.id for it in items_repo.find_bottoms(["파랑"], gender=None)} == {
-        "bl1",
-        "bl2",
-    }
-
-
-def test_find_bottoms_round_robin_diversity(
-    items_repo: SQLiteOutfitRepository,
-) -> None:
-    # 검정 2점·주황 1점, limit=2 → 색별 라운드로빈이라 한 색이 독점하지 않는다.
-    # (naive 하게 검정만 채우면 {검정} 이 됨 → 인터리브 검증)
-    got = items_repo.find_bottoms(["검정", "주황"], limit=2)
-    assert len(got) == 2
-    assert {it.color for it in got} == {"검정", "주황"}
-
-
-def test_find_tops_by_color(items_repo: SQLiteOutfitRepository) -> None:
-    # find_tops 는 find_bottoms 의 반대: top 카테고리만, 하의는 제외
-    got = items_repo.find_tops(["파랑"])
-    assert {it.id for it in got} == {"t1"}
-    assert all(it.category == "top" for it in got)
-
-
-def test_find_tops_excludes_bottoms_of_same_color(
-    items_repo: SQLiteOutfitRepository,
-) -> None:
-    # bk1 은 검정 '하의' — 검정으로 조회해도 상의만(없으면 빈 목록) 나와야 함
-    assert items_repo.find_tops(["검정"]) == []
-
-
-# --- clothing_items : season 필터 ---
-
-
-@pytest.fixture
-def seasonal_items_repo() -> SQLiteOutfitRepository:
-    """같은 색이라도 계절이 다른 하의/상의를 담은 저장소(계절 필터 검증용)."""
-    conn = sqlite3.connect(":memory:")
-    schema.init_schema(conn)
-    conn.executemany(
-        f"INSERT INTO clothing_items ({_ICOLS_SEASON}) VALUES (?,?,?,?,?,?,?,?)",
-        [
-            # id, name, category, gender, color, subcategory, season, deleted_at
-            ("bk_sf", "n", "bottom", "남성", "검정", "팬츠", "spring_fall", None),
-            ("bk_su", "n", "bottom", "남성", "검정", "반바지", "summer", None),
-            ("bk_wi", "n", "bottom", "남성", "검정", "팬츠", "winter", None),
-            ("t_sf", "n", "top", "남성", "흰색", "셔츠", "spring_fall", None),
-            ("t_su", "n", "top", "남성", "흰색", "반팔티", "summer", None),
-        ],
-    )
-    conn.commit()
-    return SQLiteOutfitRepository(conn)
-
-
-def test_find_bottoms_filters_by_season(
-    seasonal_items_repo: SQLiteOutfitRepository,
-) -> None:
-    got = seasonal_items_repo.find_bottoms(["검정"], season="여름")
-    assert {it.id for it in got} == {"bk_su"}
-
-
-def test_find_bottoms_no_season_returns_all_seasons(
-    seasonal_items_repo: SQLiteOutfitRepository,
-) -> None:
-    got = seasonal_items_repo.find_bottoms(["검정"])
-    assert {it.id for it in got} == {"bk_sf", "bk_su", "bk_wi"}
-
-
-def test_find_bottoms_unknown_season_no_filter(
-    seasonal_items_repo: SQLiteOutfitRepository,
-) -> None:
-    # 미지원 계절 문자열은 필터 없이 전부 반환(하위 호환)
-    got = seasonal_items_repo.find_bottoms(["검정"], season="장마")
-    assert {it.id for it in got} == {"bk_sf", "bk_su", "bk_wi"}
-
-
-def test_find_tops_filters_by_season(
-    seasonal_items_repo: SQLiteOutfitRepository,
-) -> None:
-    got = seasonal_items_repo.find_tops(["흰색"], season="봄가을")
-    assert {it.id for it in got} == {"t_sf"}
-
-
-def test_find_tops_no_season_returns_all_seasons(
-    seasonal_items_repo: SQLiteOutfitRepository,
-) -> None:
-    got = seasonal_items_repo.find_tops(["흰색"])
-    assert {it.id for it in got} == {"t_sf", "t_su"}
 
 
 def test_sample_applies_season_filter() -> None:

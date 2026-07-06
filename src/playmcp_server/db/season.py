@@ -12,6 +12,11 @@ from datetime import datetime, timedelta, timezone, tzinfo
 
 SEASONS: frozenset[str] = frozenset({"봄가을", "여름", "겨울"})
 
+# 한글 계절 → DB 저장값(단일값). WHERE season = ? 필터에 쓴다.
+SEASON_DB: dict[str, str] = {
+    "봄가을": "spring_fall", "여름": "summer", "겨울": "winter",
+}
+
 
 def _kst() -> tzinfo:
     """Asia/Seoul. tzdata 미설치 환경이면 UTC+9 고정 오프셋 폴백."""

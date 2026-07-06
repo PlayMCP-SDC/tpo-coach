@@ -53,11 +53,13 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
     parser = argparse.ArgumentParser(description="outfits DB → R2 업로드")
     parser.add_argument("--db", default=str(_DEFAULT_DB))
+    parser.add_argument("--manifest", default=str(_MANIFEST))
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     _load_env()
 
     db = Path(args.db)
+    manifest = Path(args.manifest)
     if not db.exists():
         raise SystemExit(f"DB 가 없습니다: {db}")
     url_base = os.environ.get("IMAGE_URL_BASE", "").rstrip("/")
@@ -66,7 +68,7 @@ def main() -> None:
 
     sha = _sha256_of(db)
     size = db.stat().st_size
-    key = f"db/clothing-{sha[:12]}.db"
+    key = f"db/{db.stem}-{sha[:12]}.db"
     url = f"{url_base}/{key}"
     logger.info("대상: %s (%d bytes, sha256 %s…)", key, size, sha[:12])
 
@@ -93,7 +95,7 @@ def main() -> None:
         )
         logger.info("업로드 완료: %s", url)
 
-    _MANIFEST.write_text(
+    manifest.write_text(
         json.dumps(
             {"url": url, "sha256": sha, "size": size},
             ensure_ascii=False, indent=2,
@@ -101,7 +103,7 @@ def main() -> None:
         + "\n",
         encoding="utf-8",
     )
-    logger.info("매니페스트 갱신: %s", _MANIFEST)
+    logger.info("매니페스트 갱신: %s", manifest)
 
 
 if __name__ == "__main__":

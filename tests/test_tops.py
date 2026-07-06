@@ -1,31 +1,37 @@
-"""recommend_tops 도구 동작 검증 (in-memory MCP 세션). test_bottoms.py 의 반대 방향."""
+"""recommend_tops 도구 동작 검증 (in-memory MCP 세션). test_bottoms.py 의 반대 방향.
+
+독립 상의/아우터 카탈로그(items_top.db / top_items) 를 대상으로 한다.
+"""
 
 import sqlite3
 
 import pytest
 
-from playmcp_server.db import repository, schema
+from playmcp_server.db import top_repository
+from playmcp_server.db.build_top_items import init_schema
 from playmcp_server.db.color_rules import NAMED_COLORS
 
-_ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
-_ICOLS_SEASON = "id,name,category,gender,color,subcategory,season,deleted_at"
+_TCOLS = (
+    "id,category,subcategory,color,variant,gender,season,image_url,source,"
+    "created_at,updated_at,deleted_at"
+)
+
+
+def _row(
+    id_: str, *, category: str, subcategory: str, color: str, gender: str,
+    image_url: str = "", season: str = "spring_fall",
+) -> tuple:
+    return (
+        id_, category, subcategory, color, "long", gender, season,
+        image_url, "items-gen", "2026-07-01T00:00:00", "2026-07-01T00:00:00", None,
+    )
 
 
 def _seed(db, rows) -> None:
     conn = sqlite3.connect(db)
-    schema.init_schema(conn)
+    init_schema(conn)
     conn.executemany(
-        f"INSERT INTO clothing_items ({_ICOLS}) VALUES (?,?,?,?,?,?,?)", rows
-    )
-    conn.commit()
-    conn.close()
-
-
-def _seed_seasonal(db, rows) -> None:
-    conn = sqlite3.connect(db)
-    schema.init_schema(conn)
-    conn.executemany(
-        f"INSERT INTO clothing_items ({_ICOLS_SEASON}) VALUES (?,?,?,?,?,?,?,?)", rows
+        f"INSERT INTO top_items ({_TCOLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows
     )
     conn.commit()
     conn.close()
@@ -33,39 +39,34 @@ def _seed_seasonal(db, rows) -> None:
 
 @pytest.fixture
 def tops_db(tmp_path, monkeypatch):
-    """파랑 하의 버킷의 상의(검정=무채색·파랑=톤온톤·주황=보색)를 담은 임시 DB.
-
-    season 필터가 항상 적용되므로(기본값=현재 계절) 결정적 테스트를 위해
-    모든 행을 '봄가을'로 시딩하고, 호출부에서도 season='봄가을' 을 명시한다.
-    """
-    db = tmp_path / "items.db"
-    sf = "spring_fall"
-    _seed_seasonal(
+    """파랑 하의 버킷의 상의(검정=무채색·파랑=톤온톤·주황=보색)를 담은 임시 DB."""
+    db = tmp_path / "items_top.db"
+    _seed(
         db,
         [
-            ("b1", "n", "bottom", "남성", "파랑", "청바지", sf, None),  # 하의 — 제외
-            ("bk", "n", "top", "남성", "검정", "셔츠", sf, None),  # 무채색
-            ("bl", "n", "top", "여성", "파랑", "티셔츠", sf, None),  # 톤온톤
-            ("og", "n", "top", "공용", "주황", "니트", sf, None),  # 보색
+            _row("bk", category="top", subcategory="shirt", color="검정",
+                 gender="남성"),  # 무채색
+            _row("bl", category="top", subcategory="tshirt", color="파랑",
+                 gender="여성"),  # 톤온톤
+            _row("og", category="outer", subcategory="cardigan", color="주황",
+                 gender="공용"),  # 보색
         ],
     )
-    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
-    repository.reset_repository()
+    monkeypatch.setenv("TOP_DB_PATH", str(db))
+    top_repository.reset_top_repository()
     yield
-    repository.reset_repository()
+    top_repository.reset_top_repository()
 
 
 @pytest.fixture
 def empty_tops_db(tmp_path, monkeypatch):
     """상의가 하나도 없는 DB (no-match 경로용)."""
-    db = tmp_path / "items.db"
-    _seed_seasonal(
-        db, [("b1", "n", "bottom", "남성", "파랑", "청바지", "spring_fall", None)]
-    )
-    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
-    repository.reset_repository()
+    db = tmp_path / "items_top.db"
+    _seed(db, [])
+    monkeypatch.setenv("TOP_DB_PATH", str(db))
+    top_repository.reset_top_repository()
     yield
-    repository.reset_repository()
+    top_repository.reset_top_repository()
 
 
 @pytest.mark.asyncio
@@ -94,9 +95,7 @@ async def test_recommend_tops_unknown_color_guides(tops_db, client_session) -> N
 @pytest.mark.asyncio
 async def test_recommend_tops_no_match_message(empty_tops_db, client_session) -> None:
     async with client_session() as client:
-        res = await client.call_tool(
-            "recommend_tops", {"bottom_color": "파랑", "season": "봄가을"}
-        )
+        res = await client.call_tool("recommend_tops", {"bottom_color": "파랑"})
     text = res.content[0].text
     assert "어울리는 상의를 찾지 못했습니다" in text
 
@@ -136,26 +135,63 @@ async def test_recommend_tops_schema_advertises_color_enum(client_session) -> No
 @pytest.mark.asyncio
 async def test_recommend_tops_shows_ai_image_disclosure(tmp_path, monkeypatch,
                                                          client_session) -> None:
-    db = tmp_path / "items.db"
+    db = tmp_path / "items_top.db"
     _seed(db, [
-        ("bk", "n", "top", "남성", "검정", "셔츠", None),
+        _row(
+            "bk", category="top", subcategory="shirt", color="검정", gender="공용",
+            image_url="https://cdn/items/top_shirt_black.webp", season="summer",
+        ),
     ])
-    conn = sqlite3.connect(db)
-    conn.execute(
-        "UPDATE clothing_items SET "
-        "image_url='https://cdn/items/top_셔츠_black.webp', season='spring_fall'"
-    )
-    conn.commit()
-    conn.close()
-    monkeypatch.setenv("CLOTHING_DB_PATH", str(db))
-    repository.reset_repository()
+    monkeypatch.setenv("TOP_DB_PATH", str(db))
+    top_repository.reset_top_repository()
     try:
         async with client_session() as client:
             res = await client.call_tool(
-                "recommend_tops", {"bottom_color": "파랑", "season": "봄가을"}
+                "recommend_tops", {"bottom_color": "파랑", "season": "여름"}
             )
         text = res.content[0].text
         assert "![상의]" in text
         assert "AI로 생성된 이미지" in text
     finally:
-        repository.reset_repository()
+        top_repository.reset_top_repository()
+
+
+@pytest.fixture
+def season_tops_db(tmp_path, monkeypatch):
+    """파랑 하의 버킷의 무채색(검정=여름)·보색(주황=겨울) 상의 DB.
+
+    season 필터 e2e 검증용.
+    """
+    db = tmp_path / "items_top.db"
+    _seed(
+        db,
+        [
+            _row("bk-summer", category="top", subcategory="tshirt", color="검정",
+                 gender="공용", image_url="https://cdn/items/bk_short.webp",
+                 season="summer"),
+            _row("og-winter", category="outer", subcategory="padding", color="주황",
+                 gender="공용", image_url="https://cdn/items/og_long.webp",
+                 season="winter"),
+        ],
+    )
+    monkeypatch.setenv("TOP_DB_PATH", str(db))
+    top_repository.reset_top_repository()
+    yield
+    top_repository.reset_top_repository()
+
+
+@pytest.mark.asyncio
+async def test_recommend_tops_season_filter_narrows_results(
+    season_tops_db, client_session
+) -> None:
+    async with client_session() as client:
+        summer = await client.call_tool(
+            "recommend_tops", {"bottom_color": "파랑", "season": "여름"}
+        )
+        winter = await client.call_tool(
+            "recommend_tops", {"bottom_color": "파랑", "season": "겨울"}
+        )
+    summer_text = summer.content[0].text
+    winter_text = winter.content[0].text
+    assert "bk_short" in summer_text and "og_long" not in summer_text
+    assert "og_long" in winter_text and "bk_short" not in winter_text
