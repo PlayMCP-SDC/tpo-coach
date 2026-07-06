@@ -129,6 +129,29 @@ def extract_colors(data: bytes, n: int = 5) -> list[tuple[str, str, float]]:
     return out
 
 
+def merge_by_name(
+    colors: list[tuple[str, str, float]],
+) -> list[tuple[str, float]]:
+    """extract_colors() 결과를 색 이름별로 병합한다.
+
+    같은 16색 이름을 가진 클러스터들의 비율을 합산해 이름당 한 항목으로 만들고,
+    합산 비율 내림차순으로 정렬한다. 이름은 이미 _name_of 가 16색으로 스냅했으므로
+    (그리고 _NAMED == color_rules.NAMED_COLORS 를 테스트가 강제), 결과 이름은 항상
+    16색 안이다. 따라서 대표색(첫 항목)도 항상 16색 중 하나다.
+
+    Args:
+        colors: (hex, 이름, 비율) 튜플 목록 — extract_colors() 의 반환값.
+
+    Returns:
+        (이름, 합산 비율) 목록. 비율 내림차순, 이름 중복 없음.
+    """
+    sums: dict[str, float] = {}
+    for _hex, name, ratio in colors:
+        sums[name] = sums.get(name, 0.0) + ratio
+    # 삽입 순서를 유지한 채 합산 비율 내림차순으로 안정 정렬(동률이면 등장 순).
+    return sorted(sums.items(), key=lambda kv: -kv[1])
+
+
 def _extract_token(image_ref: str) -> str:
     """'.../i/<token>' 형태면 토큰만, 아니면 입력 자체를 토큰으로 본다."""
     path = urlparse(image_ref).path
@@ -148,23 +171,32 @@ def register_tools(mcp: FastMCP) -> None:
         )
     )
     def extract_color(image_ref: str) -> str:
-        """Extracts dominant colors of a clothing image for TPO Coach(티피오 코치).
+        """Extracts a clothing image's representative color for TPO Coach(티피오 코치).
 
         Runs locally with no external model or API key, so it is fast and offline.
-        Returns the top colors as text (hex, Korean name, ratio) for outfit color
-        matching. Provide the upload reference returned by the /upload page.
+        Merges the extracted color clusters into TPO Coach's 16-color palette,
+        names a single representative color (대표색), and lists the merged colors
+        with their summed percentages. Only the 16 palette names are shown (no raw
+        hex). Provide the upload reference returned by the /upload page. This tool
+        is a FALLBACK for hosts that cannot directly see images: a caller that can
+        see the image should instead decide the garment's dominant color itself
+        (one of the 16 supported colors) and pass it straight to recommend_bottoms
+        or recommend_tops, skipping this tool and the upload step.
 
         Args:
             image_ref: Upload reference (e.g. ".../i/abc123" or the token itself).
 
         Returns:
-            Markdown text listing the dominant colors.
+            Markdown text: the representative color plus the merged 16-color list.
         """
         data = get_image_bytes(_extract_token(image_ref))
         if data is None:
             return _NOT_FOUND
-        colors = extract_colors(data)
-        lines = ["**추출된 주요 색상 (TPO Coach):**"]
-        for i, (hex_, name, ratio) in enumerate(colors, 1):
-            lines.append(f"{i}. {hex_} {name} ({ratio * 100:.0f}%)")
+        merged = merge_by_name(extract_colors(data))
+        if not merged:
+            return _NOT_FOUND
+        rep = merged[0][0]
+        lines = [f"**대표색 (TPO Coach): {rep}**", "", "주요 색상:"]
+        for i, (name, ratio) in enumerate(merged, 1):
+            lines.append(f"{i}. {name} ({ratio * 100:.0f}%)")
         return "\n".join(lines)

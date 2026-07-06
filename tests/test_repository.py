@@ -304,6 +304,20 @@ def test_find_bottoms_round_robin_diversity(
     assert {it.color for it in got} == {"검정", "주황"}
 
 
+def test_find_tops_by_color(items_repo: SQLiteOutfitRepository) -> None:
+    # find_tops 는 find_bottoms 의 반대: top 카테고리만, 하의는 제외
+    got = items_repo.find_tops(["파랑"])
+    assert {it.id for it in got} == {"t1"}
+    assert all(it.category == "top" for it in got)
+
+
+def test_find_tops_excludes_bottoms_of_same_color(
+    items_repo: SQLiteOutfitRepository,
+) -> None:
+    # bk1 은 검정 '하의' — 검정으로 조회해도 상의만(없으면 빈 목록) 나와야 함
+    assert items_repo.find_tops(["검정"]) == []
+
+
 def test_sample_applies_season_filter() -> None:
     repo = _repo_with([
         {"_id": "keep", "bottom_length": "미디"},
