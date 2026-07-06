@@ -131,6 +131,6 @@ async def test_recommend_shows_ai_image_disclosure(tmp_path, monkeypatch,
             res = await client.call_tool("recommend_bottoms", {"top_color": "파랑"})
         text = res.content[0].text
         assert "![하의]" in text            # 이미지 렌더됨
-        assert "AI 생성 이미지" in text      # 고지문
+        assert "AI로 생성된 이미지" in text   # AI 기본법 고지(코디와 문구 통일)
     finally:
         repository.reset_repository()

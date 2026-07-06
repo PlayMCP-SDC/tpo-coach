@@ -91,5 +91,6 @@ def register_tools(mcp: FastMCP) -> None:
                 shown_image = True
             lines.append(line)
         if shown_image:
-            lines += ["", "> AI 생성 이미지입니다."]
+            # AI 기본법 표시 요건. recommend.py 의 코디 고지와 문구 통일.
+            lines += ["", "※ 하의 이미지는 모두 AI로 생성된 이미지입니다."]
         return "\n".join(lines)
