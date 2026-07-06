@@ -23,8 +23,10 @@
 1. ✅ **상의·아우터 320장 생성 완료** (2026-07-06, jamin 런팟 A5000, ~5.4초/장).
    16색×20장 완전 균등, 파일명/무결성 검사 통과, 로컬 마스터
    `~/DressUp-items/imgs/items/`에 병합 완료(총 403장 = 하의83+상의160+아우터160).
-   옥에 티 2장(선택 재생성 대상): `outer_vest_red_normal`(조끼가 원피스로),
-   `top_top_navy_sleeveless`(한 프레임에 2벌). 급하지 않으면 다음 배치 때 `--seed-offset 1`.
+   `top_top_navy_sleeveless`(한 프레임에 2벌)는 `--seed-offset 1`로 재생성·교체 완료.
+   `outer_vest_red_normal`은 재생성해도 조끼가 아닌 원피스로 나옴 — **"vest" 프롬프트가
+   red/navy 등 일부 색에서 원피스로 새는 체질적 약점**(black/beige vest는 정상). 1장이라
+   방치. 서빙 이관 때 vest 프롬프트에 "waistcoat, buttoned front" 등 보강 검토.
 2. **R2 업로드** — `uv run --extra upload python scripts/upload_item_images.py`
    (PNG→WebP, `tpo-clothing/items/*.webp`). ⚠️ **tpo-clothing 버킷 공개 URL 미확정**
    (기존 미해결): 코드 기본 `--url-base`는 outfits 버킷(`pub-15ec…`)이라 단품엔 부정확.
