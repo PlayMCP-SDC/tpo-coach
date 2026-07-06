@@ -22,7 +22,7 @@ def _seed(db, rows) -> None:
 
 @pytest.fixture
 def bottoms_db(tmp_path, monkeypatch):
-    """파랑 상의의 어울림 색(검정·파랑·주황) 하의를 각 1점씩 담은 임시 DB."""
+    """파랑 상의 버킷의 하의(검정=무채색·파랑=톤온톤·주황=보색)를 담은 임시 DB."""
     db = tmp_path / "items.db"
     _seed(
         db,
@@ -53,12 +53,16 @@ def empty_bottoms_db(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_recommend_lists_harmonized_bottoms(bottoms_db, client_session) -> None:
     async with client_session() as client:
-        res = await client.call_tool("recommend_bottoms", {"top_color": "파랑", "n": 3})
+        res = await client.call_tool("recommend_bottoms", {"top_color": "파랑"})
     text = res.content[0].text
     assert "**파랑** 상의에 어울리는 하의 추천" in text
     # 검정(무채색)·파랑(톤온톤)·주황(보색) 하의가 모두 추천돼야 함
     assert "검정" in text and "파랑" in text and "주황" in text
-    assert "무채색" in text and "톤온톤" in text and "보색" in text
+    # 버킷 라벨이 그룹핑되어 표시돼야 함
+    assert "**무채색**" in text and "**톤온톤**" in text and "**보색**" in text
+    # 파랑엔 유사색·베이직 후보 색이 카탈로그에 없으므로 빈 버킷 문구가 나와야 함
+    assert "**유사색**" in text and "**베이직**" in text
+    assert "조건에 맞는 상품 없음" in text
 
 
 @pytest.mark.asyncio
@@ -83,10 +87,11 @@ async def test_recommend_gender_filter(bottoms_db, client_session) -> None:
     # '여성' → 여성(파랑) + 공용(주황) 만, 남성 전용 검정 하의는 제외
     async with client_session() as client:
         res = await client.call_tool(
-            "recommend_bottoms", {"top_color": "파랑", "gender": "여성", "n": 5}
+            "recommend_bottoms", {"top_color": "파랑", "gender": "여성"}
         )
     text = res.content[0].text
     assert "파랑" in text and "주황" in text
+    # 무채색 버킷은 후보가 없어 빈 버킷 문구, 검정 색상 자체는 등장하면 안 됨
     assert "검정" not in text
 
 

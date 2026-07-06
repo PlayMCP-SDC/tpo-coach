@@ -41,6 +41,14 @@ class OutfitRepository(Protocol):
         gender: str | None = None,
     ) -> list[Outfit]: ...
 
+    def find_bottoms(
+        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+    ) -> list[ClothingItem]: ...
+
+    def find_tops(
+        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+    ) -> list[ClothingItem]: ...
+
 
 def _outfit(row: sqlite3.Row) -> Outfit:
     # 신규 5컬럼(gender/부위별 색)은 구 DB(마이그레이션 전)에 없을 수 있어 방어적 접근.
@@ -107,10 +115,15 @@ class SQLiteOutfitRepository:
         ).fetchone()
         return _item(row) if row else None
 
-    def find_bottoms(
-        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+    def _find_by_category_and_colors(
+        self,
+        category: str,
+        colors: list[str],
+        *,
+        gender: str | None = None,
+        limit: int = 5,
     ) -> list[ClothingItem]:
-        """색 목록에 맞는 하의를 색별 라운드로빈으로 반환(다양성 확보).
+        """색 목록에 맞는 category 의류를 색별 라운드로빈으로 반환(다양성 확보).
 
         colors 순서대로 색당 무작위 표본을 뽑아 인터리브한다 → 한 색이 독점하지
         않고 여러 색이 골고루 섞인다. gender 는 '남성'|'여성' 일 때만 필터('공용' 포함).
@@ -119,8 +132,8 @@ class SQLiteOutfitRepository:
             return []
         pools: list[list[ClothingItem]] = []
         for c in colors:
-            where = ["category = 'bottom'", "deleted_at IS NULL", "color = ?"]
-            params: list[object] = [c]
+            where = ["category = ?", "deleted_at IS NULL", "color = ?"]
+            params: list[object] = [category, c]
             if gender in ("남성", "여성"):
                 where.append("gender IN (?, '공용')")
                 params.append(gender)
@@ -135,6 +148,22 @@ class SQLiteOutfitRepository:
             it for grp in zip_longest(*pools) for it in grp if it is not None
         ]
         return out[:limit]
+
+    def find_bottoms(
+        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+    ) -> list[ClothingItem]:
+        """색 목록에 맞는 하의를 색별 라운드로빈으로 반환(다양성 확보)."""
+        return self._find_by_category_and_colors(
+            "bottom", colors, gender=gender, limit=limit
+        )
+
+    def find_tops(
+        self, colors: list[str], *, gender: str | None = None, limit: int = 5
+    ) -> list[ClothingItem]:
+        """색 목록에 맞는 상의를 색별 라운드로빈으로 반환(다양성 확보)."""
+        return self._find_by_category_and_colors(
+            "top", colors, gender=gender, limit=limit
+        )
 
     def get_outfit(self, outfit_id: str) -> Outfit | None:
         row = self._conn.execute(
