@@ -13,6 +13,7 @@ import sqlite3
 from itertools import zip_longest
 from pathlib import Path
 
+from playmcp_server.db.season import SEASON_DB, SEASONS
 from playmcp_server.models import ClothingItem
 
 
@@ -21,7 +22,7 @@ def _bottom_item(row: sqlite3.Row) -> ClothingItem:
         id=row["id"], name=row["id"], category=row["category"],
         gender=row["gender"], subcategory=row["subcategory"],
         color=row["color"], colors=None, label_color=None,
-        season=None, length=row["length"], shot=None,
+        season=row["season"], length=row["length"], shot=None,
         image_url=row["image_url"],
         src_path=None, width=None, height=None,
         source=row["source"], created_at=row["created_at"],
@@ -50,8 +51,9 @@ class SQLiteBottomRepository:
         않고 여러 색이 골고루 섞인다. gender 는 '남성'|'여성' 일 때만 필터
         ('공용' 포함). bottom_items 의 gender 는 '공용'|'여성' 뿐이라
         gender='남성' 은 사실상 '공용'(바지)만 반환한다 — 의도된 동작.
-        season 이 주어지면(예: '여름') seasons 컬럼(',봄가을,' 형태의 콤마 래핑
-        다중값)에 포함된 행만 남긴다. None/빈 문자열이면 필터 없음(기존 동작).
+        season 이 주어지면(한글, 예: '여름') SEASON_DB 로 저장값에 매핑해
+        season 컬럼(단일값)을 필터한다. None/빈 문자열/미지원 값이면 필터
+        없음(기존 동작).
         """
         if not colors or limit <= 0:
             return []
@@ -62,9 +64,9 @@ class SQLiteBottomRepository:
             if gender in ("남성", "여성"):
                 where.append("gender IN (?, '공용')")
                 params.append(gender)
-            if season:
-                where.append("seasons LIKE ?")
-                params.append(f"%,{season},%")
+            if season in SEASONS:
+                where.append("season = ?")
+                params.append(SEASON_DB[season])
             sql = (
                 "SELECT * FROM bottom_items WHERE "
                 + " AND ".join(where)

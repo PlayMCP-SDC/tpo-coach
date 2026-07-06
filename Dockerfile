@@ -18,6 +18,10 @@ RUN python -m playmcp_server.db.fetch_db
 RUN python -m playmcp_server.db.fetch_db \
     --manifest src/playmcp_server/data/items_bottom_manifest.json \
     --dest src/playmcp_server/data/items_bottom.db
+# 독립 상의/아우터 카탈로그(items_top.db) 도 별도 매니페스트로 내려받는다.
+RUN python -m playmcp_server.db.fetch_db \
+    --manifest src/playmcp_server/data/items_top_manifest.json \
+    --dest src/playmcp_server/data/items_top.db
 
 # Streamable HTTP + Stateless 모드로 기동 (PlayMCP in KC 요구사항)
 ENV MCP_TRANSPORT=streamable-http \

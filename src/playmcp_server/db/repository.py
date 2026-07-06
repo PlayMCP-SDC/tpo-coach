@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from itertools import zip_longest
 from pathlib import Path
 from typing import Protocol
 
@@ -40,15 +39,6 @@ class OutfitRepository(Protocol):
         season: str | None = None,
         gender: str | None = None,
     ) -> list[Outfit]: ...
-
-    def find_tops(
-        self,
-        colors: list[str],
-        *,
-        gender: str | None = None,
-        limit: int = 5,
-        season: str | None = None,
-    ) -> list[ClothingItem]: ...
 
 
 def _outfit(row: sqlite3.Row) -> Outfit:
@@ -115,58 +105,6 @@ class SQLiteOutfitRepository:
             (item_id,),
         ).fetchone()
         return _item(row) if row else None
-
-    def _find_by_category_and_colors(
-        self,
-        category: str,
-        colors: list[str],
-        *,
-        gender: str | None = None,
-        limit: int = 5,
-    ) -> list[ClothingItem]:
-        """색 목록에 맞는 category 의류를 색별 라운드로빈으로 반환(다양성 확보).
-
-        colors 순서대로 색당 무작위 표본을 뽑아 인터리브한다 → 한 색이 독점하지
-        않고 여러 색이 골고루 섞인다. gender 는 '남성'|'여성' 일 때만 필터('공용' 포함).
-        """
-        if not colors or limit <= 0:
-            return []
-        pools: list[list[ClothingItem]] = []
-        for c in colors:
-            where = ["category = ?", "deleted_at IS NULL", "color = ?"]
-            params: list[object] = [category, c]
-            if gender in ("남성", "여성"):
-                where.append("gender IN (?, '공용')")
-                params.append(gender)
-            sql = (
-                "SELECT * FROM clothing_items WHERE "
-                + " AND ".join(where)
-                + " ORDER BY RANDOM() LIMIT ?"
-            )
-            params.append(limit)
-            pools.append([_item(r) for r in self._conn.execute(sql, params)])
-        out: list[ClothingItem] = [
-            it for grp in zip_longest(*pools) for it in grp if it is not None
-        ]
-        return out[:limit]
-
-    def find_tops(
-        self,
-        colors: list[str],
-        *,
-        gender: str | None = None,
-        limit: int = 5,
-        season: str | None = None,
-    ) -> list[ClothingItem]:
-        """색 목록에 맞는 상의를 색별 라운드로빈으로 반환(다양성 확보).
-
-        season 은 이 구 K-Fashion clothing_items 카탈로그에서는 지원하지
-        않는다(계절 어휘가 다름) — 받아서 무시만 한다(공통 Callable 시그니처
-        유지 목적, recommend_bottoms 의 season 필터와 인터페이스 통일).
-        """
-        return self._find_by_category_and_colors(
-            "top", colors, gender=gender, limit=limit
-        )
 
     def get_outfit(self, outfit_id: str) -> Outfit | None:
         row = self._conn.execute(

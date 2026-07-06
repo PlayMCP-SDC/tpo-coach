@@ -184,7 +184,7 @@ def _repo_with(rows):
     return SQLiteOutfitRepository(conn)
 
 
-# --- clothing_items (개별 의류) : get_item / find_tops ---
+# --- clothing_items (개별 의류) : get_item ---
 
 _ICOLS = "id,name,category,gender,color,subcategory,deleted_at"
 
@@ -227,20 +227,6 @@ def test_get_item_missing(items_repo: SQLiteOutfitRepository) -> None:
 
 def test_get_item_excludes_soft_deleted(items_repo: SQLiteOutfitRepository) -> None:
     assert items_repo.get_item("del") is None
-
-
-def test_find_tops_by_color(items_repo: SQLiteOutfitRepository) -> None:
-    # find_tops 는 find_bottoms 의 반대: top 카테고리만, 하의는 제외
-    got = items_repo.find_tops(["파랑"])
-    assert {it.id for it in got} == {"t1"}
-    assert all(it.category == "top" for it in got)
-
-
-def test_find_tops_excludes_bottoms_of_same_color(
-    items_repo: SQLiteOutfitRepository,
-) -> None:
-    # bk1 은 검정 '하의' — 검정으로 조회해도 상의만(없으면 빈 목록) 나와야 함
-    assert items_repo.find_tops(["검정"]) == []
 
 
 def test_sample_applies_season_filter() -> None:

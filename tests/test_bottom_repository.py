@@ -12,16 +12,16 @@ from playmcp_server.db.bottom_repository import SQLiteBottomRepository
 from playmcp_server.db.build_bottom_items import init_schema
 
 _BCOLS = (
-    "id,category,subcategory,color,length,gender,seasons,image_url,source,"
+    "id,category,subcategory,color,length,gender,season,image_url,source,"
     "created_at,updated_at,deleted_at"
 )
 
 
 def _row(
-    id_: str, *, subcategory: str, color: str, gender: str, seasons: str = ",봄가을,"
+    id_: str, *, subcategory: str, color: str, gender: str, season: str = "spring_fall"
 ) -> tuple:
     return (
-        id_, "bottom", subcategory, color, "미디", gender, seasons,
+        id_, "bottom", subcategory, color, "미디", gender, season,
         f"https://cdn/items/{id_}.webp", "items-gen",
         "2026-07-01T00:00:00", "2026-07-01T00:00:00", None,
     )
@@ -43,7 +43,7 @@ def bottom_repo() -> SQLiteBottomRepository:
             _row("og1", subcategory="pants", color="주황", gender="공용"),
             # soft-deleted 하의 → 모든 조회에서 제외돼야 함
             (
-                "del", "bottom", "pants", "검정", "미디", "공용", ",봄가을,",
+                "del", "bottom", "pants", "검정", "미디", "공용", "spring_fall",
                 "https://cdn/items/del.webp", "items-gen",
                 "2026-07-01T00:00:00", "2026-07-01T00:00:00", "2026-07-01",
             ),
@@ -141,11 +141,11 @@ def season_bottom_repo() -> SQLiteBottomRepository:
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             _row("short1", subcategory="shorts", color="검정", gender="공용",
-                 seasons=",여름,봄가을,"),
+                 season="summer"),
             _row("mid1", subcategory="pants", color="검정", gender="공용",
-                 seasons=",봄가을,"),
+                 season="spring_fall"),
             _row("long1", subcategory="pants", color="검정", gender="공용",
-                 seasons=",봄가을,겨울,"),
+                 season="winter"),
         ],
     )
     conn.commit()
@@ -166,11 +166,11 @@ def test_find_bottoms_season_winter_only_matches(
     assert {it.id for it in got} == {"long1"}
 
 
-def test_find_bottoms_season_springfall_matches_all(
+def test_find_bottoms_season_springfall_matches_only_springfall(
     season_bottom_repo: SQLiteBottomRepository,
 ) -> None:
     got = season_bottom_repo.find_bottoms(["검정"], season="봄가을")
-    assert {it.id for it in got} == {"short1", "mid1", "long1"}
+    assert {it.id for it in got} == {"mid1"}
 
 
 def test_find_bottoms_no_season_filter_returns_all(
@@ -194,5 +194,5 @@ def test_find_bottoms_maps_row_fields(bottom_repo: SQLiteBottomRepository) -> No
     assert it.source == "items-gen"
     assert it.image_url == "https://cdn/items/og1.webp"
     assert it.colors is None and it.label_color is None
-    assert it.season is None and it.shot is None and it.src_path is None
+    assert it.season == "spring_fall" and it.shot is None and it.src_path is None
     assert it.width is None and it.height is None

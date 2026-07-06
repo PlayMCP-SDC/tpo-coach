@@ -1,7 +1,10 @@
 """recommend_bottoms 도구 동작 검증 (in-memory MCP 세션).
 
 독립 하의 카탈로그(items_bottom.db / bottom_items) 를 대상으로 한다 —
-recommend_tops(K-Fashion clothing_items) 와는 별도 저장소.
+recommend_tops(items_top.db / top_items) 와는 별도 저장소.
+season 은 이제 단일값(summer/spring_fall/winter) 모델이라 미지정 시 항상
+현재(KST) 계절로 확정된다(resolve_season) — 결정론적 검증을 위해 테스트는
+명시적으로 season 을 넘긴다.
 """
 
 import sqlite3
@@ -13,17 +16,17 @@ from playmcp_server.db.build_bottom_items import init_schema
 from playmcp_server.db.color_rules import NAMED_COLORS
 
 _BCOLS = (
-    "id,category,subcategory,color,length,gender,seasons,image_url,source,"
+    "id,category,subcategory,color,length,gender,season,image_url,source,"
     "created_at,updated_at,deleted_at"
 )
 
 
 def _row(
     id_: str, *, subcategory: str, color: str, gender: str, image_url: str = "",
-    seasons: str = ",봄가을,",
+    season: str = "spring_fall",
 ) -> tuple:
     return (
-        id_, "bottom", subcategory, color, "미디", gender, seasons,
+        id_, "bottom", subcategory, color, "미디", gender, season,
         image_url, "items-gen", "2026-07-01T00:00:00", "2026-07-01T00:00:00", None,
     )
 
@@ -72,7 +75,9 @@ def empty_bottoms_db(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_recommend_lists_harmonized_bottoms(bottoms_db, client_session) -> None:
     async with client_session() as client:
-        res = await client.call_tool("recommend_bottoms", {"top_color": "파랑"})
+        res = await client.call_tool(
+            "recommend_bottoms", {"top_color": "파랑", "season": "봄가을"}
+        )
     text = res.content[0].text
     assert "**파랑** 상의에 어울리는 하의 추천" in text
     # 검정(무채색)·파랑(톤온톤)·주황(보색) 하의가 모두 추천돼야 함
@@ -106,7 +111,8 @@ async def test_recommend_gender_filter(bottoms_db, client_session) -> None:
     # '남성' → 공용(검정·주황) 만, 여성 전용 스커트(파랑)는 제외
     async with client_session() as client:
         res = await client.call_tool(
-            "recommend_bottoms", {"top_color": "파랑", "gender": "남성"}
+            "recommend_bottoms",
+            {"top_color": "파랑", "gender": "남성", "season": "봄가을"},
         )
     text = res.content[0].text
     assert "검정" in text and "주황" in text
@@ -116,21 +122,19 @@ async def test_recommend_gender_filter(bottoms_db, client_session) -> None:
 
 @pytest.fixture
 def season_bottoms_db(tmp_path, monkeypatch):
-    """파랑 상의 버킷의 무채색(검정=숏)·보색(주황=롱) 하의 DB — season 필터 e2e용.
+    """파랑 상의 버킷의 무채색(검정=여름)·보색(주황=겨울) 하의 DB — season 필터 e2e용.
 
-    검정은 여름/봄가을만, 주황은 봄가을/겨울만 지원하도록 seasons 를 나눠
-    season='여름' → 검정만, season='겨울' → 주황만, 무필터 → 둘 다 나오는지 검증한다.
+    검정은 summer, 주황은 winter 로 나눠 season='여름' → 검정만,
+    season='겨울' → 주황만 나오는지 검증한다(단일값 모델이라 겹치지 않는다).
     """
     db = tmp_path / "items_bottom.db"
     _seed(
         db,
         [
             _row("bk-short", subcategory="shorts", color="검정", gender="공용",
-                 image_url="https://cdn/items/bk_short.webp",
-                 seasons=",여름,봄가을,"),
+                 image_url="https://cdn/items/bk_short.webp", season="summer"),
             _row("og-long", subcategory="pants", color="주황", gender="공용",
-                 image_url="https://cdn/items/og_long.webp",
-                 seasons=",봄가을,겨울,"),
+                 image_url="https://cdn/items/og_long.webp", season="winter"),
         ],
     )
     monkeypatch.setenv("BOTTOM_DB_PATH", str(db))
@@ -150,15 +154,10 @@ async def test_recommend_bottoms_season_filter_narrows_results(
         winter = await client.call_tool(
             "recommend_bottoms", {"top_color": "파랑", "season": "겨울"}
         )
-        no_filter = await client.call_tool(
-            "recommend_bottoms", {"top_color": "파랑"}
-        )
     summer_text = summer.content[0].text
     winter_text = winter.content[0].text
-    no_filter_text = no_filter.content[0].text
     assert "bk_short" in summer_text and "og_long" not in summer_text
     assert "og_long" in winter_text and "bk_short" not in winter_text
-    assert "bk_short" in no_filter_text and "og_long" in no_filter_text
 
 
 @pytest.mark.asyncio
@@ -196,7 +195,9 @@ async def test_recommend_shows_ai_image_disclosure(tmp_path, monkeypatch,
     bottom_repository.reset_bottom_repository()
     try:
         async with client_session() as client:
-            res = await client.call_tool("recommend_bottoms", {"top_color": "파랑"})
+            res = await client.call_tool(
+                "recommend_bottoms", {"top_color": "파랑", "season": "봄가을"}
+            )
         text = res.content[0].text
         assert "![하의]" in text            # 이미지 렌더됨
         assert "AI로 생성된 이미지" in text   # AI 기본법 고지(코디와 문구 통일)

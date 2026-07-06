@@ -38,11 +38,11 @@ LENGTH_SLUG_TO_KR: dict[str, str] = {"long": "롱", "mid": "미디", "short": "�
 # subcategory → gender
 SUBCATEGORY_TO_GENDER: dict[str, str] = {"pants": "공용", "skirt": "여성"}
 
-# 기장(길이) 기반 계절(러프) — comma-wrapped multi-value
-LENGTH_TO_SEASONS: dict[str, str] = {
-    "숏": ",여름,봄가을,",
-    "미디": ",봄가을,",
-    "롱": ",봄가을,겨울,",
+# 기장(길이) 기반 계절(단일값). 원격과 동일한 저장값(SEASON_DB) 사용.
+LENGTH_TO_SEASON: dict[str, str] = {
+    "숏": "summer",
+    "미디": "spring_fall",
+    "롱": "winter",
 }
 
 _FILENAME_RE = re.compile(
@@ -76,7 +76,7 @@ def build_row(stem: str, *, now: str) -> dict:
 
     length = LENGTH_SLUG_TO_KR[length_slug]
     gender = SUBCATEGORY_TO_GENDER[subcategory]
-    seasons = LENGTH_TO_SEASONS[length]
+    season = LENGTH_TO_SEASON[length]
 
     return {
         "id": stem,
@@ -85,7 +85,7 @@ def build_row(stem: str, *, now: str) -> dict:
         "color": color,
         "length": length,
         "gender": gender,
-        "seasons": seasons,
+        "season": season,
         "image_url": f"{_R2_BASE}/{stem}.webp",
         "source": "items-gen",
         "created_at": now,
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS bottom_items (
   color       TEXT NOT NULL,      -- 한글 16색
   length      TEXT NOT NULL,      -- '숏' | '미디' | '롱'
   gender      TEXT NOT NULL,      -- '공용' | '여성'
-  seasons     TEXT NOT NULL,      -- comma-wrapped 다중값, 예: ',여름,봄가을,'
+  season      TEXT NOT NULL,      -- 'summer' | 'spring_fall' | 'winter' (단일값)
   image_url   TEXT NOT NULL,      -- R2 webp URL
   source      TEXT NOT NULL,      -- 'items-gen'
   created_at  TEXT NOT NULL,
@@ -122,12 +122,12 @@ def init_schema(conn: sqlite3.Connection) -> None:
 
 
 _COLS = (
-    "id,category,subcategory,color,length,gender,seasons,image_url,source,"
+    "id,category,subcategory,color,length,gender,season,image_url,source,"
     "created_at,updated_at,deleted_at"
 )
 _INSERT = (
     f"INSERT OR REPLACE INTO bottom_items ({_COLS}) VALUES ("
-    ":id,:category,:subcategory,:color,:length,:gender,:seasons,:image_url,"
+    ":id,:category,:subcategory,:color,:length,:gender,:season,:image_url,"
     ":source,:created_at,:updated_at,:deleted_at)"
 )
 

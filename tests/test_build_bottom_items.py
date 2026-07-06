@@ -11,7 +11,7 @@ def test_pants_black_long() -> None:
     assert row["color"] == "검정"
     assert row["length"] == "롱"
     assert row["gender"] == "공용"
-    assert row["seasons"] == ",봄가을,겨울,"
+    assert row["season"] == "winter"
     assert row["image_url"] == (
         "https://pub-15ec30a1728645b1ae95276a40c698d4.r2.dev/items/"
         "bottom_pants_black_long.webp"
@@ -24,7 +24,7 @@ def test_skirt_skyblue_short() -> None:
     assert row["color"] == "하늘색"
     assert row["length"] == "숏"
     assert row["gender"] == "여성"
-    assert row["seasons"] == ",여름,봄가을,"
+    assert row["season"] == "summer"
 
 
 def test_all_16_color_slugs_map_to_korean() -> None:
@@ -38,20 +38,20 @@ def test_all_16_color_slugs_map_to_korean() -> None:
 
 
 @pytest.mark.parametrize(
-    ("length_slug", "expected_length", "expected_seasons"),
+    ("length_slug", "expected_length", "expected_season"),
     [
-        ("long", "롱", ",봄가을,겨울,"),
-        ("mid", "미디", ",봄가을,"),
-        ("short", "숏", ",여름,봄가을,"),
+        ("long", "롱", "winter"),
+        ("mid", "미디", "spring_fall"),
+        ("short", "숏", "summer"),
     ],
 )
 def test_season_mapping_for_all_lengths(
-    length_slug: str, expected_length: str, expected_seasons: str
+    length_slug: str, expected_length: str, expected_season: str
 ) -> None:
     stem = f"bottom_pants_black_{length_slug}"
     row = bbi.build_row(stem, now="2026-01-01T00:00:00+00:00")
     assert row["length"] == expected_length
-    assert row["seasons"] == expected_seasons
+    assert row["season"] == expected_season
 
 
 def test_malformed_filename_is_skipped_not_crashed() -> None:
