@@ -147,7 +147,7 @@ def register_tools(mcp: FastMCP) -> None:
         gender: str = "",
         season: _SEASON_FIELD = "",
     ) -> str:
-        """Recommends bottoms that match a top color for TPO Coach(티피오 코치).
+        """Recommends bottoms that match a top color for DressSense(드레스센스).
 
         Looks up the fixed 16-color relation table (neutral/tone-on-tone/
         analogous/complementary/basic buckets) for the given top color, then
@@ -197,7 +197,7 @@ def register_tools(mcp: FastMCP) -> None:
         gender: str = "",
         season: _SEASON_FIELD = "",
     ) -> str:
-        """Recommends tops that match a bottom color for TPO Coach(티피오 코치).
+        """Recommends tops that match a bottom color for DressSense(드레스센스).
 
         Looks up the same fixed 16-color relation table used by recommend_bottoms
         (neutral/tone-on-tone/analogous/complementary/basic buckets) for the given

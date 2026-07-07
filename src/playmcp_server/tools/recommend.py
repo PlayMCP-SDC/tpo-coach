@@ -183,7 +183,7 @@ def register_tools(mcp: FastMCP) -> None:
         ] = None,
         gender: _GENDER_FIELD = None,
     ) -> str:
-        """Recommends outfit sets (코디) of a given style for TPO Coach(티피오 코치).
+        """Recommends outfit sets (코디) of a given style for DressSense(드레스센스).
 
         Samples up to n random outfit coordinations of the requested style from
         the K-Fashion reference set and returns them as image-URL markdown. If a
@@ -243,7 +243,7 @@ def register_tools(mcp: FastMCP) -> None:
         n: int = _N_DEFAULT,
         gender: _GENDER_FIELD = None,
     ) -> str:
-        """Recommends outfit sets (코디) for a situation for TPO Coach(티피오 코치).
+        """Recommends outfit sets (코디) for a situation for DressSense(드레스센스).
 
         From a free-text situation, infer the fitting supported styles as `styles`
         and the season as `season` (봄가을·여름·겨울); if none is implied, pass
