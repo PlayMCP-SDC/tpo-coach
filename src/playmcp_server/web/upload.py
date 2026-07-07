@@ -177,10 +177,10 @@ _STYLE = """
 _UPLOAD_FORM = (
     "<!doctype html><meta charset=\"utf-8\">"
     '<meta name="viewport" content="width=device-width,initial-scale=1">'
-    "<title>TPO Coach — 이미지 업로드</title>"
+    "<title>DressSense — 이미지 업로드</title>"
     f"{_STYLE}"
     '<div class="card">'
-    "<h1>👕 TPO Coach 사진 업로드</h1>"
+    "<h1>👕 DressSense 사진 업로드</h1>"
     '<ol class="steps">'
     "<li>① 옷 사진을 선택하세요</li>"
     "<li>② 업로드 버튼을 누르세요</li>"
@@ -199,7 +199,7 @@ def _result_html(url: str) -> str:
     return (
         "<!doctype html><meta charset=\"utf-8\">"
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        "<title>TPO Coach — 업로드 완료</title>"
+        "<title>DressSense — 업로드 완료</title>"
         f"{_STYLE}"
         '<div class="card">'
         "<h1>✅ 업로드 완료</h1>"

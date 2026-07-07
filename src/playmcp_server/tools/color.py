@@ -1,7 +1,7 @@
 """색상 추출 도구 — 모델 없이(Pillow) 이미지 대표 색상을 뽑아 텍스트로 반환.
 
 비전 모델·외부 API·키가 필요 없다(완전 모델 독립, 오프라인). 결과가 텍스트라
-PlayMCP 등 텍스트 전용 호스트에서도 동작한다. TPO Coach 가 옷의 대표 색상을
+PlayMCP 등 텍스트 전용 호스트에서도 동작한다. DressSense 가 옷의 대표 색상을
 텍스트로 뽑아 스타일링 참고 정보로 제공하는 용도이며, 색상 기반 자동 추천
 파이프라인으로 이어지지는 않는다(추천은 `recommend_outfits_by_style` /
 `recommend_outfits_by_situation` 등 스타일 기반 흐름을 따른다).
@@ -176,10 +176,10 @@ def register_tools(mcp: FastMCP) -> None:
         )
     )
     def extract_color(image_ref: str) -> str:
-        """Extracts a clothing image's representative color for TPO Coach(티피오 코치).
+        """Extracts a clothing image's representative color for DressSense(드레스센스).
 
         Runs locally with no external model or API key, so it is fast and offline.
-        Merges the extracted color clusters into TPO Coach's 16-color palette,
+        Merges the extracted color clusters into DressSense's 16-color palette,
         names a single representative color (대표색), and lists the merged colors
         with their summed percentages. Only the 16 palette names are shown (no raw
         hex). Provide the upload reference returned by the /upload page. This tool
@@ -201,7 +201,7 @@ def register_tools(mcp: FastMCP) -> None:
         if not merged:
             return _NOT_FOUND
         rep = merged[0][0]
-        lines = [f"**대표색 (TPO Coach): {rep}**", "", "주요 색상:"]
+        lines = [f"**대표색 (DressSense): {rep}**", "", "주요 색상:"]
         for i, (name, ratio) in enumerate(merged, 1):
             lines.append(f"{i}. {name} ({ratio * 100:.0f}%)")
         return "\n".join(lines)
@@ -216,7 +216,7 @@ def register_tools(mcp: FastMCP) -> None:
         )
     )
     def request_image_upload(ctx: Context) -> str:
-        """Gives the user a link to upload a garment photo, for TPO Coach(티피오 코치).
+        """Gives the user a link to upload a garment photo, for DressSense(드레스센스).
 
         Use this ONLY when the calling host cannot directly see/read images
         (e.g. text-only chat hosts). It returns a markdown guide pointing the
