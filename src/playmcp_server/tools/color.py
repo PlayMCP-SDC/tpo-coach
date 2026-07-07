@@ -244,10 +244,10 @@ def register_tools(mcp: FastMCP) -> None:
         if base is None:
             return _NO_UPLOAD_SUPPORT
 
+        link = f"[👉 여기를 눌러 사진 업로드]({base}/upload)"
         return (
-            "📷 **사진으로 색 알아보기**\n\n"
-            f"① 아래 링크를 열어주세요: {base}/upload\n"
-            "② 옷 사진을 업로드하세요\n"
-            "③ 나온 링크를 이 채팅에 붙여넣어 주세요\n\n"
+            f"📷 **사진으로 색 알아보기**\n\n{link}\n\n"
+            "① 위 링크로 옷 사진을 업로드하세요\n"
+            "② 나온 링크를 이 채팅에 붙여넣어 주세요\n\n"
             "(약 10분 후 자동 만료됩니다)"
         )
