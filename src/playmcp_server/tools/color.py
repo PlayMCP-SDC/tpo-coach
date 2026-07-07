@@ -225,11 +225,10 @@ def register_tools(mcp: FastMCP) -> None:
         the chat so it can be passed to extract_color. If the caller can
         already see the image itself, skip this tool entirely and just decide
         the garment's dominant color (one of the 16 supported colors) directly,
-        passing it straight to recommend_bottoms or recommend_tops. Takes no
-        user-facing arguments. If this server's public address cannot be
-        determined (e.g. local stdio run with no HTTP request context), it
-        returns a fallback message asking the user to state the color directly
-        instead.
+        passing it straight to recommend_bottoms or recommend_tops.
+
+        IMPORTANT: output the returned text (including the /upload link)
+        verbatim; do not paraphrase or drop the URL, or the user cannot upload.
 
         Returns:
             Markdown text: either the upload link + 3-step guide, or a
