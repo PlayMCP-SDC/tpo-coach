@@ -159,6 +159,8 @@ def register_tools(mcp: FastMCP) -> None:
         call extract_color first. Optionally filter by gender and/or season
         ('봄가을'|'여름'|'겨울'; defaults to the current Korean season).
 
+        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
+
         Args:
             top_color: Top's dominant color, one of the 16 supported Korean colors.
             gender: '남성' or '여성' to filter; empty = both.
@@ -203,12 +205,13 @@ def register_tools(mcp: FastMCP) -> None:
         (neutral/tone-on-tone/analogous/complementary/basic buckets) for the given
         bottom color, then fetches tops (and outer) of each bucket's colors and
         returns them grouped by bucket, one representative item per available
-        color. Buckets are never backfilled from one another; an empty bucket is
-        shown as such. Pass the bottom's dominant color as one of the 16
-        supported colors: if you can see the image directly, decide the color
-        yourself; otherwise call extract_color first. Optionally filter by
-        gender and/or season ('봄가을'|'여름'|'겨울'; defaults to the current
-        Korean season).
+        color (empty buckets shown as such, no backfill). Pass the bottom's
+        dominant color as one of the 16 supported colors: if you can see the
+        image directly, decide the color yourself; otherwise call extract_color
+        first. Optionally filter by gender and/or season ('봄가을'|'여름'|'겨울';
+        defaults to the current Korean season).
+
+        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
 
         Args:
             bottom_color: Bottom's dominant color, one of the 16 supported

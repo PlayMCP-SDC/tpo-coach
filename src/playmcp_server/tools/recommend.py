@@ -190,6 +190,8 @@ def register_tools(mcp: FastMCP) -> None:
         season is given, coordinations unsuitable for it are hard-filtered out. If
         the style is not supported, the valid style list is returned instead.
 
+        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
+
         Args:
             style: One of the supported Korean styles (e.g. 클래식, 스트리트, 로맨틱).
             n: Number of outfits to recommend. Clamped to 1-10, default 3.
@@ -250,6 +252,8 @@ def register_tools(mcp: FastMCP) -> None:
         Korea's current season. Season-inappropriate coordinations are filtered
         out. It samples random outfits across the styles (round-robin). Unsupported
         styles are ignored; if none are valid, the valid style list is returned.
+
+        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
 
         Args:
             situation: User's situation in free text (e.g. "여름 소개팅"). Echoed only.
