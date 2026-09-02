@@ -149,17 +149,15 @@ def register_tools(mcp: FastMCP) -> None:
     ) -> str:
         """Recommends bottoms that match a top color for DressSense(드레스센스).
 
-        Looks up the fixed 16-color relation table (neutral/tone-on-tone/
-        analogous/complementary/basic buckets) for the given top color, then
-        fetches bottoms of each bucket's colors and returns them grouped by
-        bucket, one representative item per available color. Buckets are
-        never backfilled from one another; an empty bucket is shown as such.
-        Pass the top's dominant color as one of the 16 supported colors: if
-        you can see the image directly, decide the color yourself; otherwise
-        call extract_color first. Optionally filter by gender and/or season
-        ('봄가을'|'여름'|'겨울'; defaults to the current Korean season).
+        Looks up the fixed 16-color relation table for the given top color and
+        returns bottoms grouped into five buckets (무채색·톤온톤·유사색·보색·
+        베이직), one representative item per available color. Empty buckets are
+        shown as such. Decide the top's dominant color yourself if you can see
+        the image; otherwise call extract_color first.
 
-        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
+        CRITICAL: output the tool result verbatim. Do NOT summarize it, do NOT
+        rename the Korean bucket labels, and do NOT drop any ![...](...) image
+        line or the final '※ …' notice. The images ARE the answer.
 
         Args:
             top_color: Top's dominant color, one of the 16 supported Korean colors.
@@ -201,17 +199,15 @@ def register_tools(mcp: FastMCP) -> None:
     ) -> str:
         """Recommends tops that match a bottom color for DressSense(드레스센스).
 
-        Looks up the same fixed 16-color relation table used by recommend_bottoms
-        (neutral/tone-on-tone/analogous/complementary/basic buckets) for the given
-        bottom color, then fetches tops (and outer) of each bucket's colors and
-        returns them grouped by bucket, one representative item per available
-        color (empty buckets shown as such, no backfill). Pass the bottom's
-        dominant color as one of the 16 supported colors: if you can see the
-        image directly, decide the color yourself; otherwise call extract_color
-        first. Optionally filter by gender and/or season ('봄가을'|'여름'|'겨울';
-        defaults to the current Korean season).
+        Uses the same 16-color relation table as recommend_bottoms and returns
+        tops (and outer) grouped into five buckets (무채색·톤온톤·유사색·보색·
+        베이직), one representative item per available color. Empty buckets are
+        shown as such. Decide the bottom's dominant color yourself if you can
+        see the image; otherwise call extract_color first.
 
-        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
+        CRITICAL: output the tool result verbatim. Do NOT summarize it, do NOT
+        rename the Korean bucket labels, and do NOT drop any ![...](...) image
+        line or the final '※ …' notice. The images ARE the answer.
 
         Args:
             bottom_color: Bottom's dominant color, one of the 16 supported

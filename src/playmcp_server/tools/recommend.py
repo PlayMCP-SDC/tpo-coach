@@ -190,7 +190,8 @@ def register_tools(mcp: FastMCP) -> None:
         season is given, coordinations unsuitable for it are hard-filtered out. If
         the style is not supported, the valid style list is returned instead.
 
-        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
+        CRITICAL: output the tool result verbatim, keeping every ![코디](...)
+        image line and the final '※ …' notice. A text-only summary fails.
 
         Args:
             style: One of the supported Korean styles (e.g. 클래식, 스트리트, 로맨틱).
@@ -247,13 +248,13 @@ def register_tools(mcp: FastMCP) -> None:
     ) -> str:
         """Recommends outfit sets (코디) for a situation for DressSense(드레스센스).
 
-        From a free-text situation, infer the fitting supported styles as `styles`
-        and the season as `season` (봄가을·여름·겨울); if none is implied, pass
-        Korea's current season. Season-inappropriate coordinations are filtered
-        out. It samples random outfits across the styles (round-robin). Unsupported
-        styles are ignored; if none are valid, the valid style list is returned.
+        From a free-text situation, infer the fitting styles as `styles` and the
+        season as `season` (봄가을·여름·겨울); if none is implied, pass Korea's
+        current season. Unsuitable coordinations are filtered out; outfits are
+        sampled round-robin across the styles. Unsupported styles are ignored.
 
-        IMPORTANT: reproduce the final '※ …' AI-image notice verbatim.
+        CRITICAL: output the tool result verbatim, keeping every ![코디](...)
+        image line and the final '※ …' notice. A text-only summary fails.
 
         Args:
             situation: User's situation in free text (e.g. "여름 소개팅"). Echoed only.
